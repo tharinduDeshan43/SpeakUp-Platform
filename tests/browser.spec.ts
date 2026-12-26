@@ -1,0 +1,221 @@
+import { test, expect, type Page } from "@playwright/test";
+import { execFileSync, spawnSync } from "node:child_process";
+import { AxeBuilder } from "@axe-core/playwright";
+import { randomUUID } from "node:crypto";
+const market = process.env.MARKET_ORIGIN!,
+  staff = process.env.STAFF_ORIGIN!,
+  portal = process.env.PORTAL_ORIGIN!,
+  site = portal + "/abc-holdings";
+const button = (page: Page, name: string) =>
+  page.getByRole("button", { name, exact: true });
+test("same address in two companies resolves only the requested company code", async ({
+  request,
+}) => {
+  const email = randomUUID() + "@fiction.invalid";
+  const sites = ["org-" + randomUUID(), "org-" + randomUUID()];
+  const post = async (op: string, data: Record<string, unknown>) =>
+    request.post(staff + "/api/" + op, {
+      headers: { origin: staff, "X-Speak": "1" },
+      data,
+    });
+  for (const slug of sites) {
+    expect(
+      (
+        await post("register", {
+          slug,
+          email,
+          name: "Test workspace",
+          admin: "Test owner",
+          country: "Sri Lanka",
+          industry: "IT",
+          language: "en",
+          currency: "USD",
+          plan: "Starter",
+          size: 60,
+          address: "Test",
+          phone: "000",
+          trading: "",
+          registration: "",
+          website: "",
+        })
+      ).ok(),
+    ).toBe(true);
+    expect((await post("challenge", { slug, email })).ok()).toBe(true);
+  }
+  const ambiguous = spawnSync(process.execPath, ["scripts/mail.mjs", email], {
+    encoding: "utf8",
+  });
+  expect(ambiguous.status).toBe(1);
+  expect(ambiguous.stdout).toBe("");
+  for (const slug of sites) {
+    const code = execFileSync(
+      process.execPath,
+      ["scripts/mail.mjs", email, slug],
+      { encoding: "utf8" },
+    ).trim();
+    expect((await post("login", { slug, email, code })).ok()).toBe(true);
+    expect((await (await post("me", {})).json()).site).toBe(slug);
+    expect((await post("logout", {})).ok()).toBe(true);
+  }
+});
+async function signin(page: Page, role: string) {
+  const email = role + "@abc-holdings.invalid";
+  await page.goto(staff);
+  await expect(
+    page.getByText("your@email.invalid", { exact: false }),
+  ).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "Copy command" })).toHaveCount(
+    0,
+  );
+  await page.getByLabel("Company site address").fill("abc-holdings");
+  await page.getByLabel("Work email").fill(email);
+  await button(page, "Request code").click();
+  await expect(page.getByLabel("Verification code")).toBeVisible();
+  const command = "node scripts/mail.mjs " + email + " abc-holdings";
+  await expect(page.locator("code")).toHaveText(command);
+  await page.context().grantPermissions(["clipboard-write"], { origin: staff });
+  // Capture the clipboard write without replacing the user's clipboard contents.
+  await page.evaluate(() => {
+    Object.defineProperty(navigator.clipboard, "writeText", {
+      value: async (text: string) => {
+        document.body.dataset.copied = text;
+      },
+    });
+  });
+  await button(page, "Copy command").click();
+  await expect(page.locator("body")).toHaveAttribute("data-copied", command);
+  const code = execFileSync(process.execPath, command.split(" ").slice(1), {
+    encoding: "utf8",
+  }).trim();
+  await page.getByLabel("Verification code").fill(code);
+  await button(page, "Sign in").click();
+  await expect(button(page, "Sign out")).toBeVisible();
+}
+test("local code helper rejects the old placeholder and an unrelated workspace", () => {
+  for (const args of [
+    ["your@email.invalid"],
+    ["intake@abc-holdings.invalid", "gulf-services"],
+  ]) {
+    const result = spawnSync(process.execPath, ["scripts/mail.mjs", ...args], {
+      encoding: "utf8",
+    });
+    expect(result.status).toBe(1);
+    expect(result.stdout).toBe("");
+    expect(result.stderr).toContain("Request code");
+  }
+});
+test("marketing, sample controls, demo intake and trial link", async ({
+  page,
+}) => {
+  page.on("pageerror", (e) => console.log(e.message.slice(0, 120)));
+  page.on("console", (e) => {
+    if (e.type() === "error") console.log(e.text().slice(0, 160));
+  });
+  expect((await page.request.get(market + "/favicon.ico")).status()).toBe(200);
+  await page.goto(market);
+  await expect(page.getByText("Total reports")).toBeVisible();
+  await page.screenshot({ path: ".local/home.png" });
+  await page.getByLabel("Sample period").selectOption("28");
+  await button(page, "Case inbox").click();
+  await expect(page.locator("table")).toBeVisible();
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto(market);
+  await expect(page.getByText("Total reports")).toBeVisible();
+  await page.screenshot({ path: ".local/mobile.png" });
+  await page.getByText("Book a demo").click();
+  await page.getByLabel("Name").fill("Fictional Example");
+  await page.getByLabel("Email").fill("test@fiction.invalid");
+  await page.getByLabel("Message").fill("QA demo request");
+  await button(page, "Send request").click();
+  await expect(page.getByText(/saved in the local/)).toBeVisible();
+  await page.getByText("Start free trial").first().click();
+  await expect(page.getByLabel("Company legal name")).toBeVisible();
+});
+test("mobile reporter, Arabic direction, keyboard input, intake and private replies", async ({
+  page,
+  browser,
+}) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  const response = await page.goto(site);
+  expect(response?.headers()["referrer-policy"]).toBe("no-referrer");
+  await expect(button(page, "Submit a report")).toBeVisible();
+  await page.screenshot({ path: ".local/site.png", fullPage: true });
+  await page.getByLabel("Language").selectOption("ar");
+  await expect(page.locator("html")).toHaveAttribute("dir", "rtl");
+  await page.getByLabel("Language").selectOption("en");
+  const violations = (
+    await new AxeBuilder({ page })
+      .withTags(["wcag2a", "wcag2aa", "wcag21aa", "wcag22aa"])
+      .analyze()
+  ).violations;
+  expect(violations.map((v) => v.id)).toEqual([]);
+  await button(page, "Submit a report").press("Enter");
+  await page
+    .getByLabel("What happened?")
+    .fill("A synthetic issue for a QA smoke test");
+  await button(page, "Review").click();
+  await button(page, "Send report").click();
+  await expect(page.getByText("Report received")).toBeVisible();
+  const ref = await page.locator("strong[dir=ltr]").first().innerText();
+  const key = await page.locator("strong[dir=ltr]").last().innerText();
+  const handler = await browser.newPage();
+  await signin(handler, "intake");
+  await handler.getByLabel("Search").fill(ref);
+  await button(handler, ref).click();
+  await handler.getByLabel("Internal only").fill("Secret staff test note");
+  await button(handler, "Save entry").click();
+  await expect(handler.getByText("Secret staff test note")).toBeVisible();
+  await handler.getByLabel("Add entry").selectOption("Message");
+  await handler.getByLabel("Visible to reporter").fill("Can you tell us more?");
+  await button(handler, "Send message").click();
+  await expect(handler.getByText("Can you tell us more?")).toBeVisible();
+  await page.reload();
+  await button(page, "Follow up on a report").click();
+  await page.getByLabel("Reference").fill(ref);
+  await page.getByLabel("Access key").fill(key);
+  await button(page, "Open mailbox").click();
+  await expect(page.getByText("Can you tell us more?")).toBeVisible();
+  await expect(page.getByText("Secret staff test note")).toHaveCount(0);
+  await page.getByLabel("Your message").fill("Synthetic reply");
+  await button(page, "Send message").click();
+  await expect(page.getByText("Synthetic reply")).toBeVisible();
+  await handler.close();
+});
+test("owner cannot see cases and can open the correct channel", async ({
+  page,
+}) => {
+  await signin(page, "owner");
+  await expect(button(page, "Cases")).toHaveCount(0);
+  await button(page, "Integration").click();
+  await expect(page.getByRole("link", { name: site })).toHaveAttribute(
+    "href",
+    site,
+  );
+  await expect(page.getByRole("img")).toBeVisible();
+  await button(page, "Sign out").click();
+  await expect(button(page, "Request code")).toBeVisible();
+});
+test("server boundaries, cache, CSRF checks, safe invalid site", async ({
+  request,
+  page,
+}) => {
+  for (const [base, op, origin, status] of [
+    [portal, "me", portal, 400],
+    [staff, "me", staff, 401],
+    [staff, "me", portal, 403],
+    [market, "case", market, 404],
+    [portal, "site", portal, 404],
+  ] as const) {
+    const res = await request.post(base + "/api/" + op, {
+      headers: { origin, "X-Speak": "1" },
+      data: op === "site" ? { slug: "does-not-exist" } : {},
+    });
+    expect(res.status()).toBe(status);
+    expect(res.headers()["cache-control"]).toContain("no-store");
+  }
+  await page.goto(portal + "/does-not-exist");
+  await expect(page.locator("main").getByRole("alert")).toContainText(
+    "unavailable",
+  );
+  await expect(page.getByText("ABC Holdings")).toHaveCount(0);
+});

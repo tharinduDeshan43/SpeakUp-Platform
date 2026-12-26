@@ -1,0 +1,8 @@
+Options -Indexes -MultiViews
+DirectoryIndex index.php
+RewriteEngine On
+RewriteRule ^index\.php$ - [END]
+RewriteRule ^.+$ index.php [END]
+<Files "index.php">
+SetHandler fcgid-script
+</Files>

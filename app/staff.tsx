@@ -1,0 +1,1052 @@
+"use client";
+import { useState, useEffect } from "react";
+import {
+  api,
+  Field,
+  fd,
+  Logo,
+  Origins,
+  Submit,
+  useData,
+  useJob,
+  Check,
+  date,
+  keygen,
+  here,
+  previewRoot,
+} from "./ui";
+import { languages } from "./portal";
+import { Cases } from "./investigate";
+import { Programs } from "./programs";
+import { publicationChecks } from "../shared/publication";
+import {
+  CircleCheck,
+  CircleDashed,
+  Settings2,
+  Inbox,
+  Users,
+  LogOut,
+  Link2,
+  BookOpen,
+  WalletCards,
+  ClipboardCheck,
+  ChartPie,
+} from "lucide-react";
+import { Team } from "./team";
+import { Builder, Questions } from "./form-fields";
+import { selectedAnswers } from "../shared/form";
+import type { RecipientRole } from "../shared/roles";
+export function Staff({
+  path,
+  platform,
+  origins: o,
+}: {
+  path: string[];
+  platform: boolean;
+  origins: Origins;
+}) {
+  const [me, set] = useState<any>(),
+    [active, select] = useState(""),
+    [teamRole, setTeamRole] = useState<RecipientRole>(),
+    [loading, wait] = useState(true),
+    [failed, fail] = useState(false);
+  const j = useJob();
+  const reload = async () => {
+    try {
+      set(await api("me"));
+      fail(false);
+    } catch (e: any) {
+      if (e.status === 401) {
+        set(null);
+        return;
+      }
+      fail(true);
+      throw e;
+    } finally {
+      wait(false);
+    }
+  };
+  useEffect(() => {
+    void reload().catch(() => {});
+    let timer: ReturnType<typeof setTimeout>;
+    const arm = () => {
+      clearTimeout(timer);
+      timer = setTimeout(() => {
+        set(null);
+        void api("logout").catch(() => {});
+      }, 30 * 60000);
+    };
+    arm();
+    window.addEventListener("speak-session", arm);
+    return () => {
+      clearTimeout(timer);
+      window.removeEventListener("speak-session", arm);
+    };
+  }, []);
+  if (loading) return <main className="auth card">Opening workspace…</main>;
+  if (failed)
+    return (
+      <main className="auth card">
+        <h1>Connection interrupted</h1>
+        <button onClick={() => j.run(reload)}>Retry</button>
+        {j.feedback}
+      </main>
+    );
+  if (!me)
+    return !platform && path[0] === "register" && !active ? (
+      <Register o={o} />
+    ) : (
+      <Login platform={platform} o={o} onLogin={reload} />
+    );
+  const owner = me.role === "Owner",
+    handler = !!me.cases;
+  const tabs: [string, any, boolean][] = [
+    ["Operations", Settings2, platform],
+    ["Cases", Inbox, handler],
+    ["Portal setup", Settings2, owner],
+    ["Team", Users, owner],
+    ["Readiness", ClipboardCheck, owner],
+    ["Integration", Link2, owner && !!me.version],
+    [
+      "Feedback",
+      ChartPie,
+      !!me.version && ["Owner", "Survey"].includes(me.role),
+    ],
+    [
+      "Ethics",
+      BookOpen,
+      !["Partner", "External", "Platform"].includes(me.role),
+    ],
+    [
+      "Subscription",
+      WalletCards,
+      ["Finance", "Owner", "Partner"].includes(me.role),
+    ],
+  ];
+  const visible = tabs.filter((x) => x[2]),
+    tab = visible.find((x) => x[0] === active)?.[0] || visible[0][0];
+  const openTeam = (role?: RecipientRole) => {
+    setTeamRole(role);
+    select("Team");
+  };
+  return (
+    <>
+      <header className="bar spread row">
+        <Logo href={platform ? o.platform : o.staff} />
+        <div className="row">
+          <small>
+            {me.company} · {me.name}
+          </small>
+          <span className="tag">{me.role}</span>
+          <button
+            className="plain"
+            onClick={() =>
+              j.run(async () => {
+                await api("logout");
+                location.assign(here("/"));
+              })
+            }
+          >
+            <LogOut size={16} /> Sign out
+          </button>
+        </div>
+      </header>
+      <main className="workspace">
+        <nav className="side">
+          <small>{me.company || "Platform"}</small>
+          {visible.map(([name, Icon]) => (
+            <button
+              className={tab === name ? "active" : ""}
+              key={name}
+              onClick={() => (name === "Team" ? openTeam() : select(name))}
+            >
+              <Icon size={18} />
+              {name}
+            </button>
+          ))}
+        </nav>
+        <section className="stack">
+          <div className="spread row">
+            <h1>{tab}</h1>
+            <button
+              className="outline"
+              disabled={j.busy}
+              onClick={() => j.run(reload, "Workspace refreshed.")}
+            >
+              Refresh
+            </button>
+          </div>
+          {j.feedback}
+          {tab === "Portal setup" ? (
+            <Setup me={me} reload={reload} openTeam={openTeam} o={o} />
+          ) : tab === "Team" ? (
+            <Team
+              me={me}
+              reload={reload}
+              initialRole={teamRole}
+              onReturn={() => select("Portal setup")}
+            />
+          ) : tab === "Integration" ? (
+            <Integration me={me} />
+          ) : tab === "Cases" ? (
+            <Cases me={me} reload={reload} />
+          ) : (
+            <Programs key={tab} tab={tab} me={me} reload={reload} o={o} />
+          )}
+        </section>
+      </main>
+    </>
+  );
+}
+function Register({ o }: { o: Origins }) {
+  const d = useData("plans"),
+    j = useJob(),
+    [created, set] = useState<any>();
+  if (created)
+    return (
+      <Login
+        o={o}
+        initial={created}
+        platform={false}
+        onLogin={() => location.assign(here("/"))}
+      />
+    );
+  return (
+    <main className="narrow stack">
+      <Logo href={o.market} />
+      <form
+        className="card"
+        onSubmit={(e) => {
+          const values = fd(e);
+          j.run(async () => {
+            await api("register", { ...values, size: Number(values.size) });
+            set(values);
+          });
+        }}
+      >
+        <h1>Start your free trial</h1>
+        <p>
+          14 days for evaluation. No card required. Use fictional information
+          only.
+        </p>
+        <Field name="name" label="Company legal name" />
+        <Field
+          name="slug"
+          label="Reporting website address"
+          placeholder="your-company"
+          pattern="[a-z0-9][a-z0-9\-]{1,57}[a-z0-9]"
+          minLength={3}
+        />
+        <small>
+          {o.portal}/your-company · Use lowercase letters, numbers and hyphens.
+        </small>
+        <div className="pair">
+          <Field name="trading" optional label="Trading name" />
+          <Field name="registration" optional label="Registration number" />
+          <Field name="country" label="Country or jurisdiction" />
+          <Field name="industry" label="Industry" />
+          <Field name="size" type="number" min={1} label="Employees" />
+          <Field name="website" type="url" optional label="Website" />
+        </div>
+        <Field name="address" label="Registered address" />
+        <h3>Administrator</h3>
+        <Field name="admin" label="First and last name" />
+        <div className="pair">
+          <Field name="email" label="Business email" type="email" />
+          <Field name="phone" type="tel" label="Contact number" />
+          <Field
+            name="language"
+            label="Preferred language"
+            options={languages}
+          />
+          <Field
+            name="currency"
+            label="Preferred currency"
+            options={["USD", "EUR", "GBP", "LKR", "SGD", "AED"]}
+          />
+        </div>
+        {d.state}
+        {d.data && (
+          <Field
+            name="plan"
+            label="Trial plan"
+            options={d.data.map((p: any) => ({
+              id: p.id,
+              name:
+                p.id +
+                " · $" +
+                p.usd +
+                "/month · " +
+                (p.cap > 1000000 ? "Large teams" : "Up to " + p.cap),
+            }))}
+          />
+        )}
+        {j.feedback}
+        <Submit busy={j.busy || !d.data}>Register company</Submit>
+        <a className="link" href={here("/")}>
+          Already registered? Sign in
+        </a>
+      </form>
+    </main>
+  );
+}
+function Login({ o, platform, initial, onLogin }: any) {
+  const [mailpit, capture] = useState(false);
+  const [sampleCode, showCode] = useState("");
+  const [pending, set] = useState<{ slug: string; email: string } | null>(null),
+    [details, remember] = useState(initial),
+    [copyStatus, setCopyStatus] = useState(""),
+    j = useJob();
+  // Only interpolate shell-safe arguments, even if a browser bypasses input validation.
+  const command =
+    pending &&
+    /^[a-z0-9_.+@-]+$/.test(pending.email) &&
+    /^[a-z0-9-]+$/.test(pending.slug)
+      ? `node scripts/mail.mjs ${pending.email} ${pending.slug}`
+      : "node scripts/mail.mjs";
+  return (
+    <main className="auth stack">
+      <Logo href={o.market} />
+      <form
+        className="card"
+        onSubmit={(e) => {
+          const v = fd(e);
+          j.run(async () => {
+            if (!pending) {
+              const account = {
+                slug: platform ? "platform" : v.slug.trim().toLowerCase(),
+                email: v.email.trim().toLowerCase(),
+              };
+              const result = await api("challenge", account);
+              if (previewRoot) showCode(result.testCode || "");
+              capture(result.delivery === "mailpit");
+              remember(account);
+              setCopyStatus("");
+              set(account);
+            } else {
+              await api("login", { ...pending, ...v });
+              await onLogin();
+            }
+          });
+        }}
+      >
+        <h1>
+          {pending
+            ? "Check your code"
+            : platform
+              ? "Platform sign in"
+              : "Workspace sign in"}
+        </h1>
+        {pending ? (
+          <>
+            {previewRoot ? (
+              <div className="note">
+                <strong>Private test mailbox</strong>
+                <p>
+                  {pending.email} · {pending.slug}
+                </p>
+                {sampleCode ? (
+                  <>
+                    <code style={{ fontSize: 22, letterSpacing: 3 }}>
+                      {sampleCode}
+                    </code>
+                    <p>Use this test code below. No email was sent.</p>
+                  </>
+                ) : (
+                  <p>No code was issued. Check your test company and email.</p>
+                )}
+              </div>
+            ) : (
+              <>
+                {mailpit ? (
+                  <p>
+                    Check the local{" "}
+                    <a
+                      className="link"
+                      href="http://127.0.0.1:48225"
+                      rel="noreferrer"
+                      target="_blank"
+                    >
+                      Mailpit inbox
+                    </a>{" "}
+                    for <strong>{pending.email}</strong> in{" "}
+                    <strong>{pending.slug}</strong>. If capture is unavailable,
+                    run the command below from the Compose project folder.
+                  </p>
+                ) : (
+                  <p>
+                    For <strong>{pending.email}</strong> in{" "}
+                    <strong>{pending.slug}</strong>, run this command in
+                    PowerShell from the project folder.
+                  </p>
+                )}
+                <div className="note">
+                  <code style={{ userSelect: "all", overflowWrap: "anywhere" }}>
+                    {mailpit ? "docker compose exec app " + command : command}
+                  </code>
+                  <div className="flow" style={{ marginTop: 10 }}>
+                    <button
+                      type="button"
+                      className="outline"
+                      onClick={async () => {
+                        try {
+                          await navigator.clipboard.writeText(
+                            mailpit
+                              ? "docker compose exec app " + command
+                              : command,
+                          );
+                          setCopyStatus("Command copied");
+                        } catch {
+                          setCopyStatus(
+                            "Select the command above and copy it manually.",
+                          );
+                        }
+                      }}
+                    >
+                      Copy command
+                    </button>
+                    <small role="status">{copyStatus}</small>
+                  </div>
+                </div>
+              </>
+            )}
+            <p>
+              Enter the eight digits within 10 minutes. If no code appears,
+              check the company and email, then request a new code.
+            </p>
+            <Field
+              name="code"
+              label="Verification code"
+              inputMode="numeric"
+              autoComplete="one-time-code"
+              pattern="[0-9]{8}"
+              maxLength={8}
+              title="Enter the eight digits from the local mailbox"
+            />
+            <button
+              className="plain"
+              disabled={j.busy}
+              type="button"
+              onClick={() => set(null)}
+            >
+              Change details or resend
+            </button>
+          </>
+        ) : (
+          <>
+            {initial && (
+              <p className="success">
+                Company registered. Verify the administrator email to continue.
+              </p>
+            )}
+            {!platform && (
+              <Field
+                name="slug"
+                label="Company site address"
+                placeholder="abc-holdings"
+                defaultValue={details?.slug}
+              />
+            )}
+            <Field
+              name="email"
+              label="Work email"
+              type="email"
+              defaultValue={details?.email}
+            />
+          </>
+        )}
+        {j.feedback}
+        <Submit busy={j.busy}>{pending ? "Sign in" : "Request code"}</Submit>
+        {!platform && !pending && (
+          <a className="link" href={here("/register")}>
+            Register a company
+          </a>
+        )}
+      </form>
+      {!pending && (
+        <small>
+          {previewRoot
+            ? "Use a fictional address ending in .invalid. Your test code will appear here."
+            : "Local development only. Request a code to see your PowerShell command. No email will be sent."}
+        </small>
+      )}
+    </main>
+  );
+}
+const steps = [
+  "Company information",
+  "Branding",
+  "Regional profile",
+  "Organisation",
+  "Categories",
+  "Intake officers",
+  "Independent recipients",
+  "Reporting form",
+  "Notices and policy",
+  "Languages",
+  "Preview",
+  "Test submission",
+  "Publication",
+];
+function Setup({ me, reload, openTeam, o }: any) {
+  const [sample, selectCategory] = useState("");
+  const [previewMode, setPreviewMode] = useState("Anonymous");
+  const w = me.workspace,
+    [step, to] = useState<number>(w.step),
+    [draft, set] = useState<any>(w.draft),
+    j = useJob();
+  const field = (name: string, label: string, props: any = {}) => (
+    <Field
+      {...props}
+      label={label}
+      name={name}
+      value={draft[name]}
+      onChange={(e: any) =>
+        set({
+          ...draft,
+          [name]:
+            e.target.type === "number"
+              ? Number(e.target.value)
+              : e.target.value,
+        })
+      }
+    />
+  );
+  const save = async (next: number) => {
+    const clean = {
+      ...draft,
+      fields: (draft.fields || []).map((f: any) => ({
+        ...f,
+        label: f.label.trim(),
+        options: f.options.map((s: string) => s.trim()).filter(Boolean),
+      })),
+      categories: draft.categories.map((x: string) => x.trim()).filter(Boolean),
+    };
+    clean.independent = clean.independent.filter((x: string) =>
+      clean.categories.includes(x),
+    );
+    if (
+      clean.fields.some(
+        (f: any) => f.category && !clean.categories.includes(f.category),
+      )
+    )
+      throw Object.assign(
+        new Error(
+          "This category is used by a question. Restore it, then update the question in step 8 first.",
+        ),
+        { status: 400 },
+      );
+    if (
+      clean.fields.some(
+        (f: any) =>
+          !f.label ||
+          (f.kind === "Dropdown" &&
+            (f.options.length < 2 ||
+              f.options.length > 25 ||
+              f.options.some((v: string) => v.length > 100) ||
+              new Set(f.options).size !== f.options.length)),
+      )
+    )
+      throw Object.assign(
+        new Error(
+          "Check every question label. Dropdowns need 2 to 25 distinct choices of up to 100 characters.",
+        ),
+        { status: 400 },
+      );
+    await api("manage", { action: "save", draft: clean, step: next });
+    set(clean);
+    to(next);
+    await reload();
+  };
+  const role = step === 6 ? "Intake" : "Independent";
+  const category = draft.categories.includes(sample)
+    ? sample
+    : draft.categories[0];
+  const status = publicationChecks(me.members, w.draft, w.tested);
+  const requirements = [
+    {
+      label: "Intake officer",
+      state: status.intake,
+      action: "Manage intake",
+      go: () => openTeam("Intake"),
+    },
+    {
+      label: "Independent recipient",
+      state: status.independent,
+      action: "Manage independent",
+      go: () => openTeam("Independent"),
+    },
+    {
+      label: "Notices and policy",
+      state: status.missingNotices.length ? "Incomplete" : "Complete",
+      action: "Go to step 9",
+      go: () => j.run(() => save(9)),
+    },
+    {
+      label: "Test report for this draft",
+      state: w.tested ? "Complete" : "Required",
+      action: "Go to step 12",
+      go: () => j.run(() => save(12)),
+    },
+  ];
+  const canTest =
+    !status.missingNotices.length &&
+    (status.intake === "Verified" || status.independent === "Verified");
+  return (
+    <>
+      <div className="card">
+        <div className="flow">
+          <span className="tag">
+            {w.version ? "Published · v" + w.version : "Draft"}
+          </span>
+          {!!w.version && (
+            <a
+              className="link"
+              href={o.portal + "/" + me.site}
+              rel="noreferrer"
+              target="_blank"
+            >
+              Open reporting website
+            </a>
+          )}
+        </div>
+        <Field
+          label={"Step " + step + " of 13"}
+          options={steps.map((name, i) => ({
+            name: i + 1 + ". " + name,
+            id: i + 1,
+          }))}
+          value={step}
+          onChange={(e: any) => {
+            const next = Number(e.target.value);
+            j.run(() => save(next));
+          }}
+        />
+        {step === 1 && (
+          <>
+            <h2>{w.name}</h2>
+            <p>
+              {w.country} · {w.size} employees · {w.plan}
+            </p>
+            <p>
+              {o.portal}/{me.site}
+            </p>
+          </>
+        )}
+        {step === 2 && (
+          <>
+            {field("color", "Brand colour", { type: "color" })}
+            {field("welcome", "Welcome message")}
+            <Field
+              label="Logo · PNG or JPEG under 70 KB"
+              type="file"
+              optional
+              accept="image/png,image/jpeg"
+              onChange={(e: any) => {
+                const f = e.target.files[0];
+                if (!f) return;
+                if (f.size > 70000) {
+                  alert("Choose a smaller image.");
+                  return;
+                }
+                const r = new FileReader();
+                r.onload = () => set({ ...draft, logo: r.result });
+                r.readAsDataURL(f);
+              }}
+            />
+            {draft.logo && (
+              <>
+                <img src={draft.logo} className="logoimg" alt="Company" />
+                <button
+                  className="plain"
+                  onClick={() => set({ ...draft, logo: "" })}
+                >
+                  Remove draft logo
+                </button>
+              </>
+            )}
+            <Check
+              checked={draft.brand}
+              onChange={() => set({ ...draft, brand: !draft.brand })}
+            >
+              Show Powered by InTalent SpeakUp
+            </Check>
+          </>
+        )}
+        {step === 3 && (
+          <>
+            <p>
+              {w.country} · Internal targets start at submission. Statutory
+              profiles are disabled pending legal review.
+            </p>
+            {field("zone", "Time zone", {
+              options: ["UTC", ...Intl.supportedValuesOf("timeZone")],
+            })}
+            {field("days", "Acknowledgement target in days", {
+              type: "number",
+            })}
+            {field("months", "Feedback target in calendar months", {
+              type: "number",
+            })}
+          </>
+        )}
+        {step === 4 &&
+          field(
+            "units",
+            "Locations, departments and subsidiaries for internal reference",
+            { area: true },
+          )}
+        {step === 5 && (
+          <>
+            <Field
+              area
+              rows={10}
+              label="Categories · one per line"
+              value={draft.categories.join("\n")}
+              onChange={(e: any) =>
+                set({ ...draft, categories: e.target.value.split("\n") })
+              }
+            />
+            <strong>Route directly to independent reviewers</strong>
+            {draft.categories.map(
+              (x: string, i: number) =>
+                x && (
+                  <Check
+                    key={i}
+                    disabled={x === "Retaliation"}
+                    checked={
+                      x === "Retaliation" || draft.independent.includes(x)
+                    }
+                    onChange={() =>
+                      set({
+                        ...draft,
+                        independent: draft.independent.includes(x)
+                          ? draft.independent.filter((a: string) => a !== x)
+                          : [...draft.independent, x],
+                      })
+                    }
+                  >
+                    {x}
+                  </Check>
+                ),
+            )}
+          </>
+        )}
+        {[6, 7].includes(step) && (
+          <>
+            <p>
+              Add a member with the {role} role. They must sign in once to be
+              verified. Two officers per route allow independent decision
+              review.
+            </p>
+            {me.members
+              .filter((u: any) => u.role === role && u.active && !u.reserve)
+              .map((u: any) => (
+                <strong key={u.id}>
+                  {u.name} · {u.verified ? "Verified" : "Pending"}
+                </strong>
+              ))}
+            <button
+              className="outline"
+              onClick={() =>
+                j.run(async () => {
+                  await save(step);
+                  openTeam(role);
+                })
+              }
+            >
+              Manage team
+            </button>
+          </>
+        )}
+        {step === 8 && (
+          <>
+            {field("instructions", "Reporting instructions", { area: true })}
+            {field("question", "Optional additional question")}
+            <Builder
+              fields={draft.fields}
+              categories={draft.categories}
+              update={(fields) => set({ ...draft, fields })}
+            />
+          </>
+        )}
+        {step === 9 && (
+          <>
+            {field("privacy", "Privacy notice", { area: true })}
+            {field("policy", "Whistleblowing policy", { area: true })}
+            {field("external", "External reporting information", {
+              area: true,
+            })}
+          </>
+        )}
+        {step === 10 && (
+          <>
+            <p>
+              Choose languages for core reporting labels. Guidance and company
+              content remain in their original language.
+            </p>
+            {languages.map((x) => (
+              <Check
+                key={x.id}
+                checked={draft.languages.includes(x.id)}
+                onChange={() =>
+                  set({
+                    ...draft,
+                    languages: draft.languages.includes(x.id)
+                      ? draft.languages.filter((l: string) => l !== x.id)
+                      : [...draft.languages, x.id],
+                  })
+                }
+              >
+                {x.name}
+              </Check>
+            ))}
+          </>
+        )}
+        {step === 11 && (
+          <section
+            className="card"
+            style={{ borderTop: "5px solid " + draft.color }}
+          >
+            {draft.logo && (
+              <img className="logoimg" src={draft.logo} alt="Company" />
+            )}
+            <strong>{w.name}</strong>
+            <h2>{draft.welcome}</h2>
+            <p>{draft.instructions}</p>
+            <Field
+              label="Preview category"
+              options={draft.categories}
+              value={category}
+              onChange={(e: any) => selectCategory(e.target.value)}
+            />
+            <Field
+              label="Preview mode"
+              options={["Anonymous", "Confidential", "Identified"]}
+              value={previewMode}
+              onChange={(e: any) => setPreviewMode(e.target.value)}
+            />
+            <p>{draft.question}</p>
+            <Questions
+              fields={draft.fields}
+              category={category}
+              anonymous={previewMode === "Anonymous"}
+            />
+            <p>{draft.privacy}</p>
+            <p>{draft.policy}</p>
+            <p>{draft.external}</p>
+          </section>
+        )}
+        {(step === 13 || (step === 12 && !canTest)) && (
+          <section className="stack" aria-label="Publication checklist">
+            <h2>
+              {step === 13
+                ? "Publication checklist"
+                : "Before submitting a test"}
+            </h2>
+            <div className="setup-checks">
+              {requirements.slice(0, step === 13 ? 4 : 3).map((item) => {
+                const ok = ["Complete", "Verified"].includes(item.state);
+                const Icon = ok ? CircleCheck : CircleDashed;
+                return (
+                  <div key={item.label} className="flow spread setup-item">
+                    <div className="flow">
+                      <Icon
+                        aria-hidden
+                        size={19}
+                        color={ok ? "#147358" : "#726684"}
+                      />
+                      <strong>{item.label}</strong>
+                      <span className={ok ? "tag done" : "tag"}>
+                        {item.state}
+                      </span>
+                    </div>
+                    {!ok && (
+                      <button
+                        type="button"
+                        className="outline"
+                        disabled={j.busy}
+                        onClick={item.go}
+                      >
+                        {item.action}
+                      </button>
+                    )}
+                  </div>
+                );
+              })}
+            </div>
+            {!status.routesReady && (
+              <p>
+                Each recipient must sign in with their own email. Check Team for
+                the verification steps, then select Refresh here.
+              </p>
+            )}
+            {!!status.missingNotices.length && (
+              <p>
+                Complete these fields in step 9:{" "}
+                {status.missingNotices.join(", ")}.
+              </p>
+            )}
+            {step === 13 && !w.tested && (
+              <p>
+                Submit a fictional test report in step 12 after completing the
+                setup. Editing the draft requires another test.
+              </p>
+            )}
+            {step === 13 && status.ready && (
+              <p className="success">
+                Both recipients are verified and this draft has been tested.
+              </p>
+            )}
+          </section>
+        )}
+        {step === 12 && canTest && (
+          <form
+            onSubmit={(e) => {
+              const d = fd(e);
+              j.run(async () => {
+                await save(12);
+                await api("test", {
+                  ...d,
+                  answers: selectedAnswers(d),
+                  secret: keygen(),
+                  mode: "Anonymous",
+                });
+                await reload();
+              }, "Test submitted to the test inbox.");
+            }}
+          >
+            <p>
+              Use a fictional concern. Test reports stay out of live statistics.
+            </p>
+            <Field
+              name="category"
+              label="Test category"
+              options={draft.categories}
+              value={category}
+              onChange={(e: any) => selectCategory(e.target.value)}
+            />
+            <Field area name="description" label="Test description" />
+            <Questions fields={draft.fields} category={category} />
+            <Submit busy={j.busy}>Submit test</Submit>
+          </form>
+        )}
+        {step === 13 && (
+          <button
+            disabled={j.busy || !status.ready}
+            className="publish-action"
+            onClick={() =>
+              confirm(
+                "Publish the tested configuration to the local reporting site?",
+              ) &&
+              j.run(async () => {
+                await api("manage", { action: "publish" });
+                await reload();
+              }, "Published locally.")
+            }
+          >
+            Publish website
+          </button>
+        )}
+        {j.feedback}
+        <div className="flow">
+          {step > 1 && (
+            <button
+              className="outline"
+              onClick={() => j.run(() => save(step - 1))}
+            >
+              Back
+            </button>
+          )}
+          <button
+            className="outline"
+            disabled={j.busy}
+            onClick={() => j.run(() => save(step), "Draft saved.")}
+          >
+            Save draft
+          </button>
+          {step < 13 && (
+            <button
+              disabled={j.busy}
+              onClick={() => j.run(() => save(step + 1))}
+            >
+              Save and continue
+            </button>
+          )}
+        </div>
+      </div>
+    </>
+  );
+}
+export function Integration({ me, id, title }: any) {
+  const d = useData("qr", { id }),
+    j = useJob();
+  if (!d.data) return d.state;
+  const { url, image } = d.data;
+  return (
+    <div className="card">
+      <h2>{title || me.company}</h2>
+      <p>
+        {title
+          ? "Share this anonymous questionnaire with the group."
+          : "Raise a concern or follow up in your confidential mailbox."}
+      </p>
+      <img
+        className="qr"
+        src={image}
+        alt="QR code for the independent website"
+      />
+      <a className="link" href={url} target="_blank" rel="noreferrer">
+        {url}
+      </a>
+      <div className="flow">
+        <button
+          onClick={() =>
+            j.run(() => navigator.clipboard.writeText(url), "Copied.")
+          }
+        >
+          Copy URL
+        </button>
+        <a download="speakup.png" href={image} className="btn outline">
+          Download QR
+        </a>
+        <button className="outline" onClick={() => window.print()}>
+          Print poster
+        </button>
+      </div>
+      {j.feedback}
+      {!id && (
+        <details>
+          <summary>Website links and awareness email</summary>
+          {["Website", "Button", "Footer", "Intranet"].map((name, i) => (
+            <div key={name}>
+              <strong>{name}</strong>
+              <pre>
+                {'<a href="' +
+                  url +
+                  '" rel="noreferrer noopener" referrerpolicy="no-referrer" target="_blank"' +
+                  (i === 1
+                    ? ' style="background:#5134c0;color:white;padding:12px"'
+                    : "") +
+                  ">" +
+                  [
+                    "Report a concern",
+                    "Speak up",
+                    "Whistleblowing",
+                    "Confidential reporting",
+                  ][i] +
+                  "</a>"}
+              </pre>
+            </div>
+          ))}
+          <h3>Employee email</h3>
+          <p>
+            Please use {url} to raise a concern or request a confidential
+            meeting. Use a safe device and keep your private mailbox details
+            somewhere secure.
+          </p>
+        </details>
+      )}
+    </div>
+  );
+}

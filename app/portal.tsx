@@ -1,0 +1,524 @@
+"use client";
+import { useEffect, useState } from "react";
+import { Questions } from "./form-fields";
+import { selectedAnswers } from "../shared/form";
+import {
+  LockKeyhole,
+  ShieldCheck,
+  ArrowRight,
+  MessageCircle,
+  CalendarDays,
+} from "lucide-react";
+import {
+  api,
+  here,
+  fd,
+  Field,
+  Check,
+  keygen,
+  Submit,
+  useData,
+  useJob,
+  Upload,
+  date,
+} from "./ui";
+const translations: Record<string, string> = {
+  en: "English|Submit a report|Follow up on a report|Request a confidential meeting|Category|Reporting mode|What happened?|Review|Send report|Reference|Access key|Open mailbox|Back|Anonymous|Confidential|Identified",
+  ar: "العربية|تقديم بلاغ|متابعة بلاغ|طلب اجتماع سري|الفئة|طريقة الإبلاغ|ماذا حدث؟|مراجعة|إرسال البلاغ|الرقم المرجعي|مفتاح الوصول|فتح صندوق البريد|رجوع|مجهول|سري|معرّف",
+  si: "සිංහල|වාර්තාවක් ඉදිරිපත් කරන්න|වාර්තාවක් පිළිබඳ විමසන්න|රහස්‍ය හමුවක් ඉල්ලන්න|කාණ්ඩය|වාර්තා කිරීමේ ක්‍රමය|සිදු වූයේ කුමක්ද?|සමාලෝචනය|යවන්න|යොමු අංකය|ප්‍රවේශ යතුර|තැපැල් පෙට්ටිය විවෘත කරන්න|ආපසු|නිර්නාමික|රහස්‍ය|නම් සහිත",
+  ta: "தமிழ்|புகார் அளிக்கவும்|புகாரைப் பின்தொடரவும்|ரகசிய சந்திப்பைக் கோரவும்|வகை|புகார் முறை|என்ன நடந்தது?|சரிபார்க்கவும்|அனுப்பவும்|குறிப்பு எண்|அணுகல் சாவி|அஞ்சல் பெட்டியைத் திறக்கவும்|பின்செல்|அநாமதேய|ரகசியம்|பெயருடன்",
+  de: "Deutsch|Meldung abgeben|Meldung verfolgen|Vertrauliches Gespräch anfragen|Kategorie|Meldeart|Was ist passiert?|Prüfen|Meldung senden|Referenz|Zugangsschlüssel|Postfach öffnen|Zurück|Anonym|Vertraulich|Namentlich",
+  fr: "Français|Faire un signalement|Suivre un signalement|Demander un entretien confidentiel|Catégorie|Mode|Que s’est-il passé ?|Vérifier|Envoyer|Référence|Clé d’accès|Ouvrir la messagerie|Retour|Anonyme|Confidentiel|Identifié",
+  es: "Español|Enviar una denuncia|Consultar una denuncia|Solicitar una reunión confidencial|Categoría|Modo|¿Qué ocurrió?|Revisar|Enviar|Referencia|Clave de acceso|Abrir buzón|Volver|Anónimo|Confidencial|Identificado",
+  nl: "Nederlands|Melding doen|Melding volgen|Vertrouwelijk gesprek aanvragen|Categorie|Methode|Wat is er gebeurd?|Controleren|Versturen|Referentie|Toegangssleutel|Postvak openen|Terug|Anoniem|Vertrouwelijk|Op naam",
+  it: "Italiano|Invia una segnalazione|Segui una segnalazione|Richiedi un incontro riservato|Categoria|Modalità|Cosa è successo?|Verifica|Invia|Riferimento|Chiave di accesso|Apri la casella|Indietro|Anonimo|Riservato|Identificato",
+  pt: "Português|Fazer denúncia|Acompanhar denúncia|Pedir reunião confidencial|Categoria|Modo|O que aconteceu?|Rever|Enviar|Referência|Chave de acesso|Abrir caixa|Voltar|Anónimo|Confidencial|Identificado",
+  pl: "Polski|Prześlij zgłoszenie|Sprawdź zgłoszenie|Poproś o poufne spotkanie|Kategoria|Tryb|Co się stało?|Sprawdź|Wyślij|Numer|Klucz dostępu|Otwórz skrzynkę|Wstecz|Anonimowo|Poufnie|Imiennie",
+};
+export const languages = Object.entries(translations).map(([id, s]) => ({
+  id,
+  name: s.split("|")[0],
+}));
+export function Portal({ path }: { path: string[] }) {
+  const [slug, action, id] = path;
+  if (!slug || (action && (action !== "feedback" || !id || path.length !== 3)))
+    return (
+      <main className="narrow card">
+        <h1>Reporting website unavailable</h1>
+        <p>Check the address or scan the company poster again.</p>
+      </main>
+    );
+  return id ? <Questionnaire slug={slug} id={id} /> : <Site slug={slug} />;
+}
+function Site({ slug }: { slug: string }) {
+  const { data, state } = useData("site", { slug });
+  const [lang, setLang] = useState(""),
+    [page, go] = useState("home"),
+    [mode, choose] = useState("Anonymous"),
+    [category, selectCategory] = useState(""),
+    [body, setBody] = useState<any>({}),
+    [credentials, save] = useState<any>({}),
+    [box, setBox] = useState<any>();
+  const j = useJob();
+  const c = data?.config,
+    l = lang || c?.languages[0] || "en",
+    t = translations[l].split("|");
+  useEffect(() => {
+    document.documentElement.lang = l;
+    document.documentElement.dir = l === "ar" ? "rtl" : "ltr";
+  }, [l]);
+  useEffect(() => {
+    const clear = () => {
+      save({});
+      setBody({});
+      setBox(null);
+      go("home");
+    };
+    const timer = setTimeout(clear, 15 * 60000);
+    window.addEventListener("pagehide", clear);
+    return () => {
+      clearTimeout(timer);
+      window.removeEventListener("pagehide", clear);
+    };
+  }, [page, box]);
+  if (!data)
+    return (
+      <main className="narrow card">
+        <h1>Reporting website</h1>
+        {state}
+      </main>
+    );
+  const mail = async (payload: any) =>
+    api("mail", { slug, ...credentials, ...payload });
+  const close = () => {
+    window.location.replace(here("/" + slug));
+  };
+  const follow = () =>
+    j.run(async () => {
+      setBox(await mail({}));
+      go("box");
+    });
+  return (
+    <main
+      className="narrow portal stack"
+      style={{ "--brand": c.color } as React.CSSProperties}
+    >
+      <div className="spread row">
+        <strong>{data.name}</strong>
+        <select
+          aria-label="Language"
+          style={{ width: "auto" }}
+          value={l}
+          onChange={(e) => setLang(e.target.value)}
+        >
+          {languages
+            .filter((x) => c.languages.includes(x.id))
+            .map((x) => (
+              <option key={x.id} value={x.id}>
+                {x.name}
+              </option>
+            ))}
+        </select>
+      </div>
+      <section className="card">
+        {page === "home" ? (
+          <>
+            {c.logo ? (
+              <img className="logoimg" alt="" src={c.logo} />
+            ) : (
+              <ShieldCheck color={c.color} size={40} />
+            )}
+            <h1>{c.welcome}</h1>
+            <p className="notice">{c.instructions}</p>
+            <div className="hero-actions">
+              {[ArrowRight, MessageCircle, CalendarDays].map((Icon, i) => (
+                <button
+                  key={i}
+                  className={i ? "outline" : ""}
+                  onClick={() => {
+                    setBody({ meeting: i === 2 });
+                    selectCategory(c.categories[0]);
+                    choose("Anonymous");
+                    go(i === 1 ? "follow" : "report");
+                  }}
+                >
+                  <Icon size={18} />
+                  {t[i + 1]}
+                </button>
+              ))}
+            </div>
+            <p>
+              Anonymous reports need no name or email. Details, file metadata,
+              work devices and networks can reveal identity. Use a safe device.
+              This channel is not monitored for emergencies. Contact local
+              emergency services for immediate danger.
+            </p>
+            {["privacy", "policy", "external"].map((k, i) => (
+              <details key={k}>
+                <summary>
+                  {
+                    [
+                      "Privacy notice",
+                      "Reporting policy",
+                      "External reporting",
+                    ][i]
+                  }
+                </summary>
+                <p className="notice">{c[k]}</p>
+              </details>
+            ))}
+          </>
+        ) : page === "report" ? (
+          <form
+            onSubmit={(e) => {
+              const d = fd(e);
+              setBody({
+                ...d,
+                answers: selectedAnswers(d),
+                version: data.version,
+                mode,
+                independent: !!d.independent,
+                third: !!d.third,
+                meeting: !!d.meeting,
+                secret: body.secret || keygen(),
+              });
+              go("review");
+            }}
+          >
+            <h1>{body.meeting ? t[3] : t[1]}</h1>
+            <Field
+              name="category"
+              label={t[4]}
+              options={c.categories}
+              value={category}
+              onChange={(e: any) => selectCategory(e.target.value)}
+            />
+            <Field
+              label={t[5]}
+              name="mode"
+              options={["Anonymous", "Confidential", "Identified"].map(
+                (id, i) => ({ id, name: t[13 + i] }),
+              )}
+              value={mode}
+              onChange={(e: any) => choose(e.target.value)}
+            />
+            {mode !== "Anonymous" && (
+              <>
+                <p>
+                  Only handlers with explicit identity access can open this
+                  field in either named mode.
+                </p>
+                <Field
+                  label="Name and safe contact instructions"
+                  name="identity"
+                  maxLength={500}
+                  defaultValue={body.identity}
+                />
+              </>
+            )}
+            <Field
+              label={t[6]}
+              name="description"
+              area
+              maxLength={20000}
+              defaultValue={body.description}
+            />
+            <Field
+              label="People involved · Include full names or work emails for conflict checks"
+              optional
+              name="involved"
+              defaultValue={body.involved}
+              maxLength={1000}
+            />
+            <Field
+              label={c.question || "Other information (optional)"}
+              optional
+              area
+              name="extra"
+              defaultValue={body.extra}
+              maxLength={2000}
+            />
+            <Questions
+              category={category}
+              fields={c.fields}
+              anonymous={mode === "Anonymous"}
+              answers={body.answers}
+            />
+            <Check name="independent" defaultChecked={body.independent}>
+              Send directly to independent reviewers if a usual recipient may be
+              involved
+            </Check>
+            <Check name="third" defaultChecked={body.third}>
+              I am reporting on behalf of someone else
+            </Check>
+            <Check name="meeting" defaultChecked={body.meeting}>
+              Request a confidential meeting through my mailbox
+            </Check>
+            <Submit busy={j.busy}>{t[7]}</Submit>
+          </form>
+        ) : page === "review" ? (
+          <>
+            <h1>{t[7]}</h1>
+            <h3>
+              {body.category} · {body.mode}
+            </h3>
+            {[body.description, body.involved, body.extra, body.identity]
+              .filter(Boolean)
+              .map((x, i) => (
+                <p className="notice" key={i}>
+                  {x}
+                </p>
+              ))}
+            <p>
+              {[
+                body.independent && "Independent review",
+                body.meeting && "Meeting requested",
+                body.third && "Third-party report",
+              ]
+                .filter(Boolean)
+                .join(" · ")}
+            </p>
+            {Object.entries(body.answers).map(([name, v]) => (
+              <p key={name} className="notice">
+                <strong>{c.fields[Number(name.slice(1))].label}</strong> ·{" "}
+                {String(v)}
+              </p>
+            ))}
+            <div className="note">
+              {/(@|\d[\d\s-]{6,})/.test(
+                [
+                  body.description,
+                  body.extra,
+                  ...Object.values(body.answers),
+                ].join(" "),
+              )
+                ? "Possible contact details detected. "
+                : ""}
+              Review dates, names and details that might identify you.{" "}
+              {data.enabled
+                ? "Attach evidence in the mailbox after submission."
+                : "Only text reporting is available here."}
+            </div>
+            <div className="flow">
+              <button
+                disabled={j.busy}
+                className="outline"
+                onClick={() => go("report")}
+              >
+                {t[12]}
+              </button>
+              <button
+                disabled={j.busy}
+                onClick={() =>
+                  j.run(async () => {
+                    const r = await api("report", { ...body, slug }).catch(
+                      async (err) => {
+                        if (err.status) throw err;
+                        // A response can be lost after commit. Reuse the exact same key.
+                        return api("report", { ...body, slug });
+                      },
+                    );
+                    save({ ref: r.ref, secret: body.secret });
+                    setBody({});
+                    go("receipt");
+                  })
+                }
+              >
+                {t[8]}
+              </button>
+            </div>
+          </>
+        ) : page === "receipt" ? (
+          <>
+            <h1>Report received</h1>
+            <p>
+              Keep both values privately. We cannot recover a lost access key.
+              Return to this site and select “{t[2]}” to read replies.
+            </p>
+            <small>{t[9]}</small>
+            <strong dir="ltr">{credentials.ref}</strong>
+            <small>{t[10]}</small>
+            <strong dir="ltr">{credentials.secret}</strong>
+            <button disabled={j.busy} onClick={follow}>
+              {t[11]}
+            </button>
+          </>
+        ) : page === "follow" ? (
+          <form
+            onSubmit={(e) => {
+              const d = fd(e);
+              j.run(async () => {
+                setBox(await mail(d));
+                save(d);
+                go("box");
+              });
+            }}
+          >
+            <h1>{t[2]}</h1>
+            <Field label={t[9]} name="ref" dir="ltr" autoComplete="off" />
+            <Field
+              label={t[10]}
+              name="secret"
+              type="password"
+              dir="ltr"
+              autoComplete="off"
+            />
+            <p>Lost anonymous credentials cannot be recovered.</p>
+            <Submit busy={j.busy}>{t[11]}</Submit>
+          </form>
+        ) : (
+          <>
+            <div className="spread row">
+              <h2>{box.ref}</h2>
+              <button className="outline" onClick={follow}>
+                Refresh
+              </button>
+            </div>
+            <strong>
+              {box.category} · {box.stage}
+            </strong>
+            <p className="notice">{box.description}</p>
+            {box.messages.map((x: any, i: number) => (
+              <div key={i} className="note">
+                <small>
+                  {date(x.created)} · {x.kind}
+                </small>
+                <div className="notice">{x.text}</div>
+              </div>
+            ))}
+            <form
+              onSubmit={(e) => {
+                const d = fd(e),
+                  f = e.currentTarget;
+                j.run(async () => {
+                  setBox(await mail(d));
+                  f.reset();
+                }, "Message sent.");
+              }}
+            >
+              <Field
+                label="Message type"
+                name="action"
+                options={[
+                  "Reply",
+                  "Meeting request",
+                  "Additional concern",
+                  "Retaliation",
+                ]}
+              />
+              <Field name="text" label="Your message" area maxLength={10000} />
+              <Submit busy={j.busy}>Send message</Submit>
+            </form>
+            {data.enabled && (
+              <Upload send={(base64) => mail({ action: "upload", base64 })} />
+            )}
+            {!box.optedOut && (
+              <button
+                className="outline"
+                onClick={() =>
+                  confirm("Stop scheduled mailbox check-ins?") &&
+                  j.run(async () => setBox(await mail({ action: "optout" })))
+                }
+              >
+                Opt out of check-ins
+              </button>
+            )}
+          </>
+        )}
+        {j.feedback}
+        {page !== "home" && (
+          <button
+            className="plain"
+            onClick={() => {
+              if (
+                !["report", "review", "receipt"].includes(page) ||
+                confirm("Leave this screen? Save any access details first.")
+              )
+                close();
+            }}
+          >
+            Close and return
+          </button>
+        )}
+      </section>
+      {c.brand && (
+        <small className="row center">
+          <LockKeyhole size={14} /> Powered by InTalent SpeakUp
+        </small>
+      )}
+    </main>
+  );
+}
+function Questionnaire({ slug, id }: { slug: string; id: string }) {
+  const { data, state } = useData("response", { slug, id }),
+    j = useJob(),
+    [done, set] = useState(false);
+  return (
+    <main className="narrow card">
+      {state}
+      {data && (
+        <>
+          <h1>{data.title}</h1>
+          {done ? (
+            <p className="success">Your feedback was received.</p>
+          ) : (
+            <form
+              onSubmit={(e) => {
+                const v = fd(e);
+                j.run(async () => {
+                  await api("response", {
+                    slug,
+                    id,
+                    ...(data.codesRequired ? { code: v.code } : {}),
+                    scores: data.questions.map((_: any, i: number) =>
+                      Number(v[i]),
+                    ),
+                  });
+                  set(true);
+                });
+              }}
+            >
+              <p>
+                Anonymous {data.type.toLowerCase()} · Results are shared only as
+                averages after closure with at least {data.minimum} submissions.
+                No name or contact details are collected. Use this link once.
+              </p>
+              {data.codesRequired && (
+                <Field
+                  label="Single-use participation code"
+                  name="code"
+                  autoComplete="off"
+                  maxLength={80}
+                />
+              )}
+              <strong>1 · Strongly disagree to 5 · Strongly agree</strong>
+              {data.questions.map((q: string, i: number) => (
+                <fieldset key={i}>
+                  <legend>{q}</legend>
+                  <div className="scale">
+                    {[1, 2, 3, 4, 5].map((n) => (
+                      <label key={n}>
+                        <input
+                          required
+                          type="radio"
+                          name={String(i)}
+                          value={n}
+                        />
+                        {n}
+                      </label>
+                    ))}
+                  </div>
+                </fieldset>
+              ))}
+              {j.feedback}
+              <Submit busy={j.busy}>Submit feedback</Submit>
+            </form>
+          )}
+        </>
+      )}
+      <a className="link" href={here("/" + slug)}>
+        Report misconduct separately
+      </a>
+    </main>
+  );
+}

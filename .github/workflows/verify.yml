@@ -1,0 +1,80 @@
+name: SpeakUp checks
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+    inputs:
+      deploy_test:
+        description: "Deploy this verified default-branch commit to the existing private test site"
+        type: boolean
+        default: false
+permissions:
+  contents: read
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      NEXT_TELEMETRY_DISABLED: "1"
+      PW_CHANNEL: chromium
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci --ignore-scripts
+      - name: Check scripts and test gateway
+        run: |
+          for file in scripts/*.sh scripts/domain/*.sh; do bash -n "$file"; done
+          for file in scripts/domain/*.php; do php -l "$file"; done
+      - name: Start isolated PostgreSQL
+        run: |
+          node scripts/env.mjs
+          export POSTGRES_PASSWORD="$(node --env-file=.env -p process.env.POSTGRES_PASSWORD)"
+          echo "::add-mask::$POSTGRES_PASSWORD"
+          docker run -d -p 127.0.0.1:55482:5432 -e POSTGRES_PASSWORD -e POSTGRES_USER=installer -e POSTGRES_DB=postgres --name speakup-db postgres:16
+          for i in {1..60}; do
+            if docker exec speakup-db pg_isready -h 127.0.0.1 -U installer -d postgres; then exit 0; fi
+            sleep 1
+          done
+          exit 1
+      - run: npm run generate && npm run migrate && npm run migrate && npm run seed
+      - run: npm run check:services && npm run check && npm test
+      - run: npm run build && npm run build:preview
+      - run: npx playwright install --with-deps chromium
+      - run: npm run test:preview
+      - name: Test all four surfaces
+        run: |
+          node --env-file=.env --import tsx api/server.ts &
+          pid=$!
+          trap 'kill "$pid" || true' EXIT
+          curl -fsS --retry 60 --retry-connrefused --retry-delay 1 http://127.0.0.1:43100/ -o /dev/null
+          npm run e2e
+      - run: npm audit --audit-level=high
+      - if: always()
+        run: docker rm -f speakup-db || true
+  deploy:
+    if: github.event_name == 'workflow_dispatch' && inputs.deploy_test && github.ref == format('refs/heads/{0}', github.event.repository.default_branch)
+    needs: verify
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    environment: virtualmin-test
+    concurrency:
+      group: speakup-virtualmin-test
+      cancel-in-progress: false
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+      - name: Release to the existing password-protected test installation
+        env:
+          VM_TEST_HOST: ${{ secrets.VM_TEST_HOST }}
+          VM_TEST_PORT: ${{ secrets.VM_TEST_PORT }}
+          VM_TEST_USER: ${{ secrets.VM_TEST_USER }}
+          VM_TEST_DOMAIN: ${{ secrets.VM_TEST_DOMAIN }}
+          VM_TEST_KNOWN_HOSTS: ${{ secrets.VM_TEST_KNOWN_HOSTS }}
+          VM_TEST_SSH_KEY: ${{ secrets.VM_TEST_SSH_KEY }}
+        run: bash scripts/ci-publish.sh

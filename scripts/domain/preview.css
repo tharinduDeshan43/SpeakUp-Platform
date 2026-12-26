@@ -1,0 +1,85 @@
+.testbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 9px max(4%, 14px);
+  background: #201e42;
+  color: #f6f4ff;
+  font:
+    500 13px/1.4 Poppins,
+    Arial,
+    sans-serif;
+}
+.testbar a,
+.testbar button {
+  color: white;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+  font: inherit;
+}
+.testbar button {
+  background: none;
+  border: 0;
+  min-height: 28px;
+  padding: 0;
+}
+.testbar form {
+  display: block;
+  margin: 0;
+}
+.testhome {
+  max-width: 900px;
+  margin: 56px auto;
+  padding: 0 22px 48px;
+}
+.testhome h1 {
+  margin: 32px 0 20px;
+  font-size: clamp(28px, 4vw, 42px);
+}
+.testhome h2 {
+  font-size: 20px;
+  margin: 0 0 6px;
+}
+.testhome dl > div {
+  display: flex;
+  gap: 8px;
+  justify-content: space-between;
+  padding: 10px 0;
+  border-top: 1px solid #dedfee;
+  flex-wrap: wrap;
+}
+.testhome dd {
+  margin: 0;
+  color: #5141bf;
+}
+.testlinks {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(310px, 100%), 1fr));
+  gap: 16px;
+  margin: 16px 0 34px;
+}
+.testlinks .card {
+  padding: 24px;
+}
+.testlinks .card:hover {
+  border-color: #6641e8;
+  text-decoration: none;
+}
+.testlinks p {
+  margin: 0;
+  color: var(--muted);
+}
+@media (max-width: 500px) {
+  .testbar {
+    font-size: 11px;
+  }
+  .testhome {
+    margin: 32px auto;
+  }
+}
+@media print {
+  .testbar {
+    display: none;
+  }
+}

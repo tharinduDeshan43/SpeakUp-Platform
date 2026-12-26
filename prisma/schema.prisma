@@ -1,0 +1,250 @@
+generator client {
+  provider = "prisma-client-js"
+}
+datasource db {
+  provider = "postgresql"
+}
+model Directory {
+  id String @id @default(uuid())
+  slug String @unique
+  demo Boolean @default(false)
+}
+model Price {
+  id String @id
+  cap Int
+  usd Int
+}
+model Inquiry {
+  id String @id @default(uuid())
+  kind String
+  detail String
+  state String @default("New")
+  created DateTime @default(now())
+}
+model Limit {
+  id String @id
+  hits Int @default(1)
+  until DateTime
+}
+model Workspace {
+  tenant String @id
+  name String
+  country String
+  size Int
+  profile Json
+  plan String
+  billing String @default("Trial")
+  trialEnds DateTime
+  step Int @default(1)
+  draft Json
+  published Json?
+  version Int @default(0)
+  tested Boolean @default(false)
+  created DateTime @default(now())
+}
+model Revision {
+  tenant String
+  version Int
+  config Json
+  created DateTime @default(now())
+  @@id([tenant,version])
+}
+model Member {
+  tenant String
+  id String @default(uuid())
+  email String
+  name String
+  role String
+  identity Boolean @default(false)
+  reserve Boolean @default(false)
+  reserveSince DateTime?
+  verified Boolean @default(false)
+  active Boolean @default(true)
+  expiry DateTime?
+  challenge String?
+  validUntil DateTime?
+  subject String?
+  @@id([tenant,id])
+  @@unique([tenant,email])
+}
+model Session {
+  tenant String
+  hash String
+  userId String
+  expires DateTime
+  ends DateTime
+  @@id([tenant,hash])
+}
+model Incident {
+  tenant String
+  ref String
+  digest String
+  content String
+  category String
+  mode String
+  test Boolean @default(false)
+  severity String @default("Standard")
+  stage String @default("Received")
+  owner String?
+  independent Boolean @default(false)
+  hold Boolean @default(false)
+  holdReleaseBy String?
+  quarantined Boolean @default(false)
+  recoveryBy String?
+  revision Int
+  submitted DateTime @default(now())
+  ackDue DateTime
+  feedbackDue DateTime
+  acknowledged DateTime?
+  resolution DateTime?
+  decisionBy String?
+  outcome String?
+  optedOut Boolean @default(false)
+  followUp DateTime?
+  @@id([tenant,ref])
+  @@index([tenant,test,submitted])
+  @@index([tenant,quarantined])
+}
+model Vault {
+  tenant String
+  ref String
+  identity String
+  @@id([tenant,ref])
+}
+model Access {
+  tenant String
+  ref String
+  userId String
+  excluded Boolean @default(false)
+  @@id([tenant,ref,userId])
+  @@index([tenant,userId,excluded])
+}
+model Entry {
+  tenant String
+  ref String
+  id String @default(uuid())
+  kind String
+  text String
+  userId String?
+  created DateTime @default(now())
+  due DateTime?
+  done Boolean @default(false)
+  @@id([tenant,ref,id])
+}
+model Evidence {
+  tenant String
+  ref String
+  id String @default(uuid())
+  checksum String
+  size Int
+  mime String
+  storage String
+  created DateTime @default(now())
+  @@id([tenant,ref,id])
+}
+model Event {
+  tenant String
+  seq Int @default(autoincrement())
+  actor String
+  ref String?
+  action String
+  hash String
+  created DateTime
+  @@id([tenant,seq])
+  @@index([tenant,ref,seq])
+}
+model Notice {
+  tenant String
+  id String @default(uuid())
+  userId String
+  ref String?
+  key String
+  kind String
+  created DateTime @default(now())
+  sent DateTime?
+  tries Int @default(0)
+  retry DateTime @default(now())
+  @@id([tenant,id])
+  @@unique([tenant,key])
+}
+model Campaign {
+  tenant String
+  id String @default(uuid())
+  title String
+  type String
+  questions Json
+  minimum Int
+  codesRequired Boolean @default(false)
+  closed Boolean @default(false)
+  created DateTime @default(now())
+  @@id([tenant,id])
+}
+model Answer {
+  tenant String
+  campaign String
+  id String @default(uuid())
+  scores String
+  @@id([tenant,campaign,id])
+}
+model Ballot {
+  tenant String
+  campaign String
+  digest String
+  @@id([tenant,campaign,digest])
+}
+model Invoice {
+  tenant String
+  id String @default(uuid())
+  issuer String
+  plan String
+  months Int
+  amount Int
+  currency String @default("USD")
+  state String @default("Open")
+  created DateTime @default(now())
+  paid DateTime?
+  validUntil DateTime?
+  checkoutId String?
+  @@id([tenant,id])
+}
+model PaymentEvent {
+  tenant String
+  eventId String
+  invoice String
+  state String
+  occurred DateTime
+  @@id([tenant,eventId])
+}
+model Register {
+  tenant String
+  id String @default(uuid())
+  kind String
+  userId String
+  detail String
+  status String @default("Pending")
+  reviewer String?
+  reason String?
+  created DateTime @default(now())
+  @@id([tenant,id])
+}
+model Material {
+  tenant String
+  id String @default(uuid())
+  kind String
+  title String
+  content String
+  question String?
+  correct Boolean?
+  state String @default("Draft")
+  version Int
+  author String
+  @@id([tenant,id])
+  @@unique([tenant,title,version])
+}
+model Completion {
+  tenant String
+  userId String
+  material String
+  created DateTime @default(now())
+  @@id([tenant,userId,material])
+}
