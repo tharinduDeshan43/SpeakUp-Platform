@@ -15,6 +15,7 @@ import {
   handler,
   person,
 } from "./base";
+import { formKey, formState, updateForm } from "./forms";
 import { evidence } from "./evidence";
 import { tracked } from "../shared/actions";
 const secret = z.string().regex(/^[A-Za-z0-9_-]{32}$/);
@@ -25,6 +26,7 @@ const refSchema = z
   .regex(/^SU-[A-F0-9]{12}$/);
 const report = z.object({
   secret,
+  form: z.string().optional(),
   version: z.number().int().positive().optional(),
   answers: z
     .record(z.string().regex(/^q(?:[0-9]|1[0-4])$/), str(1000))
@@ -239,6 +241,7 @@ export async function submit(tx: Tx, tenant: string, b: unknown, test = false) {
     mode,
     category,
     answers,
+    form: requestedForm,
     version,
     ...core
   } = report.parse(b);
@@ -255,12 +258,25 @@ export async function submit(tx: Tx, tenant: string, b: unknown, test = false) {
   const ctx = tenant + ref,
     digest = mac("mailbox:" + ctx + key);
   const prev = await tx.incident.findUnique({ where: byRef(tenant, ref) });
-  const w = await tx.workspace.findUniqueOrThrow({ where: { tenant } });
+  const form = formKey(requestedForm);
+  const w = await formState(
+    tx,
+    await tx.workspace.findUniqueOrThrow({ where: { tenant } }),
+    form,
+  );
+  check(
+    !prev || prev.form === form,
+    "Submission already received. Open your mailbox.",
+    409,
+  );
+  check(test || w.published, "Reporting website unavailable.", 404);
   const previousConfig =
     prev && !test && !prev.test && w.version !== prev.revision
       ? (
           await tx.revision.findUniqueOrThrow({
-            where: { tenant_version: { tenant, version: prev.revision } },
+            where: {
+              tenant_form_version: { tenant, form, version: prev.revision },
+            },
           })
         ).config
       : null;
@@ -359,6 +375,7 @@ export async function submit(tx: Tx, tenant: string, b: unknown, test = false) {
       quarantined: !recipients.length,
       content: seal(ctx, JSON.stringify(payload)),
       submitted,
+      form,
       revision: test ? 0 : w.version,
       ...deadlines(submitted, c),
     },
@@ -384,8 +401,7 @@ export async function submit(tx: Tx, tenant: string, b: unknown, test = false) {
         : "Received",
     ref,
   );
-  if (test)
-    await tx.workspace.update({ where: { tenant }, data: { tested: true } });
+  if (test) await updateForm(tx, tenant, form, { tested: true });
   return { ref };
 }
 const add = async (
@@ -414,7 +430,10 @@ export async function mailbox(tx: Tx, tenant: string, b: any) {
   const where = byRef(tenant, ref),
     c = await tx.incident.findUnique({ where });
   check(
-    c && !c.test && same(mac("mailbox:" + tenant + ref + key), c.digest),
+    c &&
+      c.form === formKey(b.form) &&
+      !c.test &&
+      same(mac("mailbox:" + tenant + ref + key), c.digest),
     denied,
     401,
   );
@@ -510,6 +529,7 @@ export async function visible(tx: Tx, m: Member, test = false) {
     },
     select: {
       ref: true,
+      form: true,
       category: true,
       severity: true,
       stage: true,

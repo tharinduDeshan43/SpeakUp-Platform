@@ -34,7 +34,7 @@ model Workspace {
   profile Json
   plan String
   billing String @default("Trial")
-  trialEnds DateTime
+  trialEnds DateTime?
   step Int @default(1)
   draft Json
   published Json?
@@ -42,12 +42,25 @@ model Workspace {
   tested Boolean @default(false)
   created DateTime @default(now())
 }
+model ReportingForm {
+  tenant String
+  slug String
+  name String
+  draft Json
+  published Json?
+  version Int @default(0)
+  step Int @default(1)
+  tested Boolean @default(false)
+  created DateTime @default(now())
+  @@id([tenant,slug])
+}
 model Revision {
+  form String @default("")
   tenant String
   version Int
   config Json
   created DateTime @default(now())
-  @@id([tenant,version])
+  @@id([tenant,form,version])
 }
 model Member {
   tenant String
@@ -76,6 +89,7 @@ model Session {
   @@id([tenant,hash])
 }
 model Incident {
+  form String @default("")
   tenant String
   ref String
   digest String

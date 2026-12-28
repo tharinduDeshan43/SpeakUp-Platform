@@ -17,12 +17,12 @@ const [section, ...path] = location.pathname
   .split("/")
   .filter(Boolean);
 const links = [
-  [origins.market, "Website", "Explore the product and plans"],
-  [origins.staff, "Company", "Sign in or register a test company"],
+  [origins.market, "Website", "Explore the product and features"],
+  [origins.staff, "Company", "Sign in or register a company"],
   [
-    origins.portal + "/abc-holdings",
+    origins.portal,
     "Report a concern",
-    "Try anonymous reporting for ABC Holdings",
+    "Open a company form or follow up on a report",
   ],
   [origins.platform, "InTalent", "Open platform operations"],
 ];
@@ -39,24 +39,9 @@ function Home() {
           </a>
         ))}
       </div>
-      <h2>Test accounts</h2>
-      <p>
-        Use company site <b>abc-holdings</b> and select <b>Request code</b>.
-        Your eight-digit code appears on the sign-in page.
-      </p>
-      <dl>
-        {[
-          ["Company owner", "owner@abc-holdings.invalid"],
-          ["Intake officer", "intake@abc-holdings.invalid"],
-          ["Independent recipient", "independent@abc-holdings.invalid"],
-          ["InTalent operations", "platform@platform.invalid"],
-        ].map(([role, email]) => (
-          <div key={role}>
-            <dt>{role}</dt>
-            <dd>{email}</dd>
-          </div>
-        ))}
-      </dl>
+      <a className="btn" href={origins.staff + "/register"}>
+        Create a workspace
+      </a>
     </main>
   );
 }
@@ -83,17 +68,4 @@ function Page() {
     </main>
   );
 }
-createRoot(document.getElementById("app")!).render(
-  <>
-    <div className="testbar" dir="ltr">
-      <a href={base + "/"}>SpeakUp test</a>
-      <span>Fictional data only</span>
-      <form method="post" action={base + "/lock"}>
-        <button name="action" value="lock">
-          Lock preview
-        </button>
-      </form>
-    </div>
-    <Page />
-  </>,
-);
+createRoot(document.getElementById("app")!).render(<Page />);

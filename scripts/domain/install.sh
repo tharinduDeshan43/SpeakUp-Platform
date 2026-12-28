@@ -16,8 +16,11 @@ case "${1:-check}" in
   check) echo "Private files checked"; exit 0 ;;
   enable)
     [[ ! -e "$target" && ! -L "$target" ]]
-    [[ -s access.sha256 && "$(stat -c %a access.sha256)" == 600 ]]
-    grep -Eq '^[a-f0-9]{64}$' access.sha256
+    [[ ${ENABLE_EMAIL_LOGIN:-0} == 1 ]]
+    grep -Fq SPEAKUP_EMAIL_OTP gateway.php
+    grep -qx 'PRIVATE_TEST_SOCKETS=true' "$root/.env"
+    inbox="$root/.local/resend-test.json"
+    [[ -O "$inbox" && -s "$inbox" && ! -L "$inbox" && "$(stat -c %a "$inbox")" == 600 ]]
     mkdir -p -m 700 sessions
     [[ ! -L sessions && "$(stat -c %a sessions)" == 700 ]]
     incoming="$(mktemp -d "$root/.local/domain-web.XXXXXXXX")"
@@ -26,7 +29,7 @@ case "${1:-check}" in
     chmod 0750 "$incoming"
     mv -Tn "$incoming" "$target"
     test ! -e "$incoming"
-    echo "Private test gate installed" ;;
+    echo "Test site installed with email sign-in" ;;
   disable)
     [[ -d "$target" && ! -L "$target" ]]
     cmp index.php "$target/index.php"

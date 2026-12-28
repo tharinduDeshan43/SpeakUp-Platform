@@ -1,5 +1,6 @@
 import { Queue, Worker } from "bullmq";
 import { captureNotice } from "./delivery";
+import { isDemoMailbox, testInbox, testMailer } from "./resend-test";
 import { env, scope, serialize, live } from "./base";
 // Virtualmin needs no extra process. Compose can delegate the same durable jobs to BullMQ.
 export const configured =
@@ -12,7 +13,7 @@ const queue = configured ? new Queue("notices", settings) : undefined;
 export async function dispatch(
   tenant: string,
   id: string,
-  send: (address: string) => Promise<unknown>,
+  send?: (address: string) => Promise<unknown>,
 ) {
   return scope(tenant, async (tx) => {
     await serialize(tx, tenant);
@@ -32,7 +33,24 @@ export async function dispatch(
       return;
     }
     try {
-      await send(recipient.email);
+      if (send) await send(recipient.email);
+      else {
+        const inbox =
+          recipient.email === "intake@abc-holdings.invalid"
+            ? testInbox()
+            : undefined;
+        const directory =
+          inbox && n.created.getTime() >= inbox.enabledAt
+            ? await tx.directory.findUnique({ where: { id: tenant } })
+            : null;
+        if (
+          inbox &&
+          directory?.demo &&
+          isDemoMailbox(directory.slug, recipient.email)
+        ) {
+          await testMailer(inbox).notice(n.id);
+        } else await captureNotice(recipient.email);
+      }
       await tx.notice.update({ where, data: { sent: new Date() } });
     } catch {
       await tx.notice.update({
@@ -50,7 +68,7 @@ if (configured) {
     "notices",
     async (job) => {
       const { tenant, id } = job.data;
-      await dispatch(tenant, id, captureNotice);
+      await dispatch(tenant, id);
     },
     settings,
   );
@@ -72,7 +90,7 @@ export async function pushNotices(tenant: string) {
   );
   for (const { id } of batch) {
     if (!queue) {
-      await dispatch(tenant, id, captureNotice);
+      await dispatch(tenant, id);
       continue;
     }
     await queue.add(

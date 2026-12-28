@@ -27,7 +27,7 @@ export function Cases({ me, reload }: any) {
       (status === "All statuses" || status === c.stage) &&
       (assignment === "All assignments" ||
         (assignment === "Assigned to me" ? c.owner === me.id : !c.owner)) &&
-      [c.ref, c.category, c.severity, c.stage]
+      [c.ref, c.category, c.severity, c.stage, c.form]
         .join(" ")
         .toLowerCase()
         .includes(search.trim().toLowerCase()),
@@ -151,6 +151,7 @@ export function Cases({ me, reload }: any) {
                       </td>
                       <td>
                         {c.category} · {c.severity}
+                        {c.form && " · " + c.form}
                       </td>
                       <td>{c.stage}</td>
                       <td>
@@ -258,6 +259,7 @@ function CaseView({ me, refId, back }: any) {
         </div>
         <strong>
           {c.category} · {c.mode} · {c.severity}
+          {c.form && " · " + c.form}
           {c.test ? " · Test" : ""}
         </strong>
         <p>

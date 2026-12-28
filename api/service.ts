@@ -16,13 +16,23 @@ import {
   mac,
   limit,
 } from "./base";
+import { subscriptionsEnabled } from "../shared/features";
+import { formKey, formState } from "./forms";
 import { readiness } from "./compliance";
 import { billing, confirmTransfer } from "./billing";
-import { register, challenge, login, authorized, manage } from "./accounts";
+import {
+  register,
+  challenge,
+  login,
+  authorized,
+  manage,
+  memberEmailEnabled,
+} from "./accounts";
 import { handle, visible, mailbox, submit, recovery } from "./cases";
 import { campaigns, respond, ethics } from "./programs";
 import { enabled } from "./evidence";
 import { localMail } from "./delivery";
+import { testInbox } from "./resend-test";
 import { checkoutClient } from "./stripe";
 import { z } from "zod";
 import QR from "qrcode";
@@ -34,9 +44,17 @@ export async function service(
   session = "",
   set = (s: string) => {},
 ): Promise<any> {
+  if (
+    !subscriptionsEnabled &&
+    ["billing", "confirm-transfer", "price", "plans"].includes(op)
+  )
+    check(false, "Subscriptions are disabled.", 404);
   if (op === "health") {
     await db.$queryRaw`SELECT 1`;
-    return { healthy: true };
+    const revision = process.env.SPEAKUP_REVISION;
+    return revision && /^[a-f0-9]{40}$/.test(revision)
+      ? { healthy: true, revision }
+      : { healthy: true };
   }
   if (surface === "market") {
     if (op === "plans") return prices();
@@ -54,10 +72,6 @@ export async function service(
       });
       return { received: true };
     }
-    if (op === "sample") {
-      // Only rows created in the isolated fixture table are visible to marketing.
-      return db.$queryRaw`SELECT day,category,stage FROM "Illustration" ORDER BY day`;
-    }
     check(false, "Unknown route.", 404);
   }
   if (surface === "portal") {
@@ -69,11 +83,13 @@ export async function service(
       await limit("mail:" + tenant + String(b.ref).toUpperCase().trim(), 45);
     return scope(tenant, async (tx) => {
       await serialize(tx, tenant);
-      const w = await tx.workspace.findUnique({ where: { tenant } });
-      check(w?.published, "Reporting website unavailable.", 404);
+      const workspace = await tx.workspace.findUnique({ where: { tenant } });
+      check(workspace, "Reporting website unavailable.", 404);
+      const w = await formState(tx, workspace, formKey(b.form));
+      check(w.published, "Reporting website unavailable.", 404);
       if (op === "site")
         return {
-          name: w.name,
+          name: "formName" in w ? w.name + " · " + w.formName : w.name,
           version: w.version,
           config: settings.parse(w.published),
           enabled,
@@ -86,6 +102,8 @@ export async function service(
   }
   const platform = surface === "platform";
   if (op === "plans") return prices();
+  if (!platform && op === "email-mode")
+    return { personal: memberEmailEnabled() };
   if (!platform && op === "register") return register(b);
   if (op === "challenge" || op === "login") {
     const site = platform ? "platform" : slug.parse(b.slug);
@@ -147,12 +165,23 @@ export async function service(
           ],
           ["PostgreSQL", "Test database responded"],
           [
-            "Staff sign-in",
-            localMail ? "Local file and Mailpit capture" : "Local file only",
+            "Default staff sign-in",
+            process.env.PRIVATE_TEST_SOCKETS === "true"
+              ? testInbox()
+                ? "Email OTP · Company and InTalent"
+                : "Email unavailable · Sign-in disabled"
+              : localMail
+                ? "Local file and Mailpit capture"
+                : "Local file only",
+          ],
+          ["Verified test inbox", testInbox() ? "Configured" : "Off"],
+          [
+            "Company sign-in email",
+            memberEmailEnabled() ? "Member inboxes" : "Test mode",
           ],
           ["Staff OIDC and MFA", "Inactive"],
           [
-            "Notifications",
+            "Default notifications",
             localMail
               ? "In-app and Mailpit capture"
               : "In-app and private file capture",
@@ -177,17 +206,12 @@ export async function service(
               : "Off",
           ],
           ["Encryption keys", "AES-256-GCM · private test keys"],
-          [
-            "Online payments",
-            checkoutClient
-              ? "Stripe sandbox checkout configured"
-              : process.env.STRIPE_TEST_WEBHOOK_SECRET
-                ? "Stripe test receiver configured"
-                : "Off · local invoice exercises only",
-          ],
+          ...(subscriptionsEnabled
+            ? [["Online payments", checkoutClient ? "Stripe sandbox" : "Off"]]
+            : []),
           ["External monitoring and managed backups", "Outside test scope"],
         ],
-        plans: await tx.price.findMany(),
+        ...(subscriptionsEnabled ? { plans: await tx.price.findMany() } : {}),
         requests: requests.map((r) => ({
           ...r,
           ...JSON.parse(read("inquiry", r.detail)),
@@ -208,7 +232,16 @@ export async function service(
       if (role === "Owner")
         return {
           ...me,
-          workspace: w,
+          form: formKey(b.form),
+          forms: [
+            { slug: "", name: "Main form", version: w.version },
+            ...(await tx.reportingForm.findMany({
+              where: { tenant },
+              orderBy: [{ created: "asc" }, { slug: "asc" }],
+              select: { slug: true, name: true, version: true },
+            })),
+          ],
+          workspace: await formState(tx, w, formKey(b.form)),
           members: await tx.member.findMany({
             where: { tenant },
             select: {
@@ -251,15 +284,19 @@ export async function service(
       await audit(tx, tenant, m.id, "Export case register");
       return rows;
     }
-    if (op === "readiness") return readiness(tx, m, b.export === true);
+    if (op === "readiness")
+      return readiness(tx, m, b.export === true, formKey(b.form));
     if (op === "manage") return manage(tx, m, b.action, b);
     if (op === "test") {
       check(role === "Owner");
       return submit(tx, tenant, b, true);
     }
     if (op === "qr") {
-      check(["Owner", "Survey"].includes(role) && w.published);
-      let url = origins.portal + "/" + site;
+      const form = formKey(b.form);
+      check(role === "Owner" || (role === "Survey" && !form));
+      check((await formState(tx, w, form)).published);
+      check(!form || !b.id);
+      let url = origins.portal + "/" + site + (form ? "/form/" + form : "");
       if (b.id) {
         const c = await tx.campaign.findUniqueOrThrow({
           where: { tenant_id: { tenant, id: str().parse(b.id) } },

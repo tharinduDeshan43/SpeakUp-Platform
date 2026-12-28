@@ -58,10 +58,20 @@ export function simulateEU(received: Date, zone: string, ack?: Date) {
     feedback: base.plus({ months: draftProfiles[0].feedbackMonths }).toJSDate(),
   };
 }
-export async function readiness(tx: Tx, m: Member, exporting: boolean) {
+import { formState } from "./forms";
+export async function readiness(
+  tx: Tx,
+  m: Member,
+  exporting: boolean,
+  form = "",
+) {
   check(m.role === "Owner");
   const { tenant } = m;
-  const w = await tx.workspace.findUniqueOrThrow({ where: { tenant } });
+  const w = await formState(
+    tx,
+    await tx.workspace.findUniqueOrThrow({ where: { tenant } }),
+    form,
+  );
   const members = await tx.member.findMany({
     where: { tenant, active: true, verified: true, reserve: false },
   });
@@ -93,7 +103,7 @@ export async function readiness(tx: Tx, m: Member, exporting: boolean) {
   if (!exporting) return result;
   await audit(tx, tenant, m.id, "Exported configuration evidence");
   const history = await tx.revision.findMany({
-    where: { tenant },
+    where: { tenant, form },
     orderBy: { version: "asc" },
   });
   const events = await tx.event.findMany({
@@ -101,8 +111,15 @@ export async function readiness(tx: Tx, m: Member, exporting: boolean) {
       tenant,
       ref: null,
       OR: [
-        { action: { startsWith: "Published revision" } },
-        { action: "Saved portal draft" },
+        {
+          action: {
+            in: history.map(
+              ({ version }) =>
+                "Published revision " + version + (form ? " " + form : ""),
+            ),
+          },
+        },
+        { action: "Saved portal draft" + (form ? " " + form : "") },
         { action: "Company registered" },
       ],
     },
@@ -113,6 +130,7 @@ export async function readiness(tx: Tx, m: Member, exporting: boolean) {
     ...result,
     generated: new Date().toISOString(),
     workspace: w.name,
+    form,
     history,
     events,
   };

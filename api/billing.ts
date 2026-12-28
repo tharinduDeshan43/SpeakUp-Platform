@@ -34,7 +34,7 @@ export async function billing(tx: Tx, m: Member, b: any) {
       validUntil: paid?.validUntil,
       status: active
         ? "Active"
-        : !paid && w.trialEnds > new Date()
+        : !paid && w.trialEnds && w.trialEnds > new Date()
           ? "Trial"
           : "Expired",
       plans: await tx.price.findMany({ orderBy: { cap: "asc" } }),
@@ -106,7 +106,11 @@ export async function billing(tx: Tx, m: Member, b: any) {
   });
   check(w.size <= plan.cap, "Plan does not cover your headcount.", 400);
   if (b.action === "change") {
-    check(!paid && w.trialEnds > new Date(), "The trial has ended.", 409);
+    check(
+      !paid && w.trialEnds && w.trialEnds > new Date(),
+      "The trial has ended.",
+      409,
+    );
     await tx.workspace.update({ where: { tenant }, data: { plan: plan.id } });
     await audit(tx, tenant, m.id, "Trial plan " + plan.id);
     return { changed: true };

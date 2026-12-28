@@ -33,7 +33,7 @@ case "${1:-status}" in
   status)
     [[ ! -f .local/phase ]] || cat .local/phase
     if "$pg/pg_ctl" status -D "$data" >/dev/null 2>&1; then echo "Private database running"; else echo "Private database stopped"; fi
-    if running; then node --env-file=.env scripts/virtualmin-probe.mjs; else echo "Test app stopped"; fi
+    if running; then (if [[ -L current ]]; then cd current; fi; node --env-file="$root/.env" scripts/virtualmin-probe.mjs); else echo "Test app stopped"; fi
     exit 0 ;;
   stop|stop-app)
     if running; then
@@ -56,6 +56,12 @@ if [[ -L current ]]; then
   code="$(readlink -f current)"
   [[ "$1" == start && "$code" == "$root/releases/"* && -O "$code" && "$(readlink -f "$code/.local")" == "$root/.local" ]]
   export TEST_PREVIEW_HOST="$(cat "$code/.preview-host")"
+  unset SPEAKUP_REVISION
+  if [[ -f "$code/.revision" ]]; then
+    SPEAKUP_REVISION="$(cat "$code/.revision")"
+    [[ "$SPEAKUP_REVISION" =~ ^[0-9a-f]{40}$ ]]
+    export SPEAKUP_REVISION
+  fi
 fi
 if [[ "$1" == setup ]]; then
   phase "Checking runtime"
@@ -109,7 +115,7 @@ cd "$root"
 echo "$!" > .local/app.pid
 for n in {1..45}; do
   if [[ -S .local/staff.sock && -S .local/portal.sock && -S .local/platform.sock && -S .local/market.sock ]]; then
-    node --env-file=.env scripts/virtualmin-probe.mjs
+    (cd "$code" && node --env-file="$root/.env" scripts/virtualmin-probe.mjs)
     phase "Private test ready"
     exit 0
   fi

@@ -1,3 +1,4 @@
+import { subscriptionsEnabled } from "../shared/features";
 export const pages: Record<string, string[]> = {
   about: [
     "About InTalent",
@@ -51,8 +52,8 @@ export const pages: Record<string, string[]> = {
   ],
   size: [
     "Company size",
-    "Choose a plan for your workforce.",
-    "Include everyone covered by your channel. Check the employee limit and use a separate independent recipient even on small teams.",
+    "Set up reporting for your workforce.",
+    "Include everyone covered by your channel. Use a separate independent recipient even on small teams.",
   ],
   countries: [
     "Regional setup",
@@ -79,11 +80,15 @@ export const pages: Record<string, string[]> = {
     "Check applicable listing and workplace rules.",
     "Ask counsel to verify effective dates, grievance routes and any sector-specific duties.",
   ],
-  pricing: [
-    "Pricing",
-    "Monthly plans in USD, based on the number of employees.",
-    "Trial workspaces are for synthetic evaluation. No payment is collected.",
-  ],
+  ...(subscriptionsEnabled
+    ? {
+        pricing: [
+          "Pricing",
+          "Monthly plans in USD, based on the number of employees.",
+          "Trial workspaces are for synthetic evaluation. No payment is collected.",
+        ],
+      }
+    : {}),
   security: [
     "Security & trust",
     "Access to cases is separate from company administration.",
@@ -123,7 +128,7 @@ export const pages: Record<string, string[]> = {
   ],
   privacy: [
     "Privacy notice",
-    "This local evaluation stores the details you enter in a project database. Use fictional data only.",
+    "This local evaluation stores the details you enter in a project database. Use this environment only for evaluation.",
     "Reporting sites have their own notices. A managed device, network, written details or file metadata may identify a reporter.",
   ],
   terms: [

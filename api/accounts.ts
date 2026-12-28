@@ -19,10 +19,45 @@ import {
   roles,
   settings,
 } from "./base";
+import { subscriptionsEnabled } from "../shared/features";
+import { formState, formKey, updateForm } from "./forms";
 import { publicationChecks } from "../shared/publication";
 import type { Member } from "@prisma/client";
 import { randomInt } from "node:crypto";
-import { localMail } from "./delivery";
+import { localMail, gmailChannel } from "./delivery";
+import {
+  isDemoMailbox,
+  testInbox,
+  testMailer,
+  memberMailer,
+  otpSender,
+} from "./resend-test";
+
+const hosted = () => process.env.PRIVATE_TEST_SOCKETS === "true";
+const alias = (address: string) => address.endsWith(".invalid");
+
+export function memberEmailEnabled() {
+  if (!hosted()) return false;
+  const sender = otpSender();
+  return !!sender && ("provider" in sender || !!testInbox());
+}
+
+function checkNewMember(address: string, owner?: string) {
+  if (!hosted()) return;
+  if (alias(address)) {
+    check(
+      !memberEmailEnabled() && (!owner || alias(owner)),
+      "Enter an email address that can receive a sign-in code.",
+      400,
+    );
+    return;
+  }
+  check(
+    memberEmailEnabled(),
+    "Email setup is pending. Ask the site administrator to verify the sender before using personal addresses.",
+    503,
+  );
+}
 
 export async function register(input: unknown) {
   const data = z
@@ -34,7 +69,12 @@ export async function register(input: unknown) {
       size: z.number().int().positive().max(100000000),
       email,
       admin: str(),
-      plan: str(),
+      plan: subscriptionsEnabled
+        ? str()
+        : z
+            .unknown()
+            .transform(() => "Free")
+            .default("Free"),
       language: str(50),
       currency: z.enum(["USD", "AED", "LKR", "EUR", "SGD", "GBP"]),
       trading: z.string().max(200),
@@ -51,13 +91,16 @@ export async function register(input: unknown) {
       ]),
     })
     .parse(input);
+  checkNewMember(data.email);
   check(data.slug !== "platform", "Choose another site address.", 409);
-  const plan = await db.price.findUnique({ where: { id: data.plan } });
-  check(
-    plan && plan.cap >= data.size,
-    "Choose a plan for your headcount.",
-    400,
-  );
+  if (subscriptionsEnabled) {
+    const plan = await db.price.findUnique({ where: { id: data.plan } });
+    check(
+      plan && plan.cap >= data.size,
+      "Choose a plan for your headcount.",
+      400,
+    );
+  }
   await db.$transaction(async (tx) => {
     const { id: tenant } = await tx.directory.create({
       data: { slug: data.slug },
@@ -72,7 +115,10 @@ export async function register(input: unknown) {
         profile: data,
         plan: data.plan,
         draft: { ...defaults },
-        trialEnds: new Date(Date.now() + 14 * 86400000),
+        billing: subscriptionsEnabled ? "Trial" : "Free",
+        trialEnds: subscriptionsEnabled
+          ? new Date(Date.now() + 14 * 86400000)
+          : null,
       },
     });
     const user = await tx.member.create({
@@ -82,10 +128,41 @@ export async function register(input: unknown) {
   });
   return { slug: data.slug };
 }
+function signInChannel(site: string, address: string, demo: boolean) {
+  const remote = hosted();
+  if (!remote && !(demo && isDemoMailbox(site, address))) return;
+  if (remote && !alias(address)) {
+    // Operator access remains limited to the existing platform account.
+    check(site !== "platform", "Use your InTalent operator account.", 400);
+    const sender = otpSender();
+    check(sender, "Email setup is pending. Use your existing test login.", 400);
+    if ("provider" in sender) return gmailChannel(sender);
+    const keySource = testInbox();
+    check(
+      keySource,
+      "Email is unavailable. Contact the site administrator.",
+      503,
+    );
+    return memberMailer(keySource, sender);
+  }
+  const inbox = testInbox();
+  if (!remote && !inbox) return;
+  check(inbox, "Email is unavailable. Contact the site administrator.", 503);
+  return {
+    delivery: "resend-test" as const,
+    binding: "resend:" + inbox.enabledAt + ":",
+    signIn: (_address: string, code: string) =>
+      testMailer(inbox).signIn(code, site === "platform"),
+  };
+}
 export async function challenge(site: string, address: string) {
   const key = site + ":" + address;
   await limit("challenge:" + key, 8);
   const directory = await db.directory.findUnique({ where: { slug: site } });
+  const channel = signInChannel(site, address, !!directory?.demo);
+  // Include unknown members in the same cross-workspace rate limit.
+  if (channel?.delivery === "email") await limit("member-otp:" + address, 5);
+  const binding = channel ? key + ":" + channel.binding : key;
   if (directory) {
     const issued = await scope(directory.id, async (tx) => {
       const tenant = directory.id;
@@ -98,24 +175,49 @@ export async function challenge(site: string, address: string) {
       await tx.member.update({
         where: { tenant_id: { tenant, id: m.id } },
         data: {
-          challenge: mac(key + code),
+          challenge: mac(binding + code),
           validUntil: new Date(Date.now() + 600000),
         },
       });
+      if (channel) return { code, address: m.email };
       await mkdir(".local/mail", { recursive: true });
       await writeFile(
         ".local/mail/" + mac(key) + ".txt",
         address + "\n" + code,
         { mode: 0o600 },
       );
-      return code;
+      return { code, address: m.email };
     });
-    if (localMail && issued)
+    if (channel && issued) {
+      try {
+        await channel.signIn(issued.address, issued.code);
+      } catch {
+        // Do not invalidate a newer code issued by a concurrent request.
+        await scope(directory.id, async (tx) => {
+          await tx.member.updateMany({
+            where: {
+              tenant: directory.id,
+              email: address,
+              challenge: mac(binding + issued.code),
+            },
+            data: { challenge: null, validUntil: null },
+          });
+        });
+        check(
+          false,
+          "Email delivery unavailable. Please request a new code later.",
+          503,
+        );
+      }
+    } else if (localMail && issued)
       await localMail
-        .signIn(address, site, issued)
+        .signIn(address, site, issued.code)
         .catch(() => console.error("Local mail capture unavailable"));
   }
-  return { requested: true, delivery: localMail ? "mailpit" : "file" };
+  return {
+    requested: true,
+    delivery: channel?.delivery ?? (localMail ? "mailpit" : "file"),
+  };
 }
 export async function login(site: string, address: string, code: string) {
   const key = site + ":" + address;
@@ -123,6 +225,8 @@ export async function login(site: string, address: string, code: string) {
   const dir = await db.directory.findUnique({ where: { slug: site } });
   const denied = "Sign-in failed. Check your details or request a new code.";
   check(dir, denied, 401);
+  const channel = signInChannel(site, address, dir.demo);
+  const binding = channel ? key + ":" + channel.binding : key;
   return scope(dir.id, async (tx) => {
     const tenant = dir.id;
     await serialize(tx, tenant);
@@ -134,7 +238,7 @@ export async function login(site: string, address: string, code: string) {
         m.validUntil &&
         m.validUntil > new Date() &&
         (!m.expiry || m.expiry > new Date()) &&
-        same(mac(key + code), m.challenge || ""),
+        same(mac(binding + code), m.challenge || ""),
       denied,
       401,
     );
@@ -203,7 +307,18 @@ export async function authorized<T>(
 export async function manage(tx: Tx, m: Member, action: string, b: any) {
   const { tenant } = m;
   check(m.role === "Owner");
-  const w = await tx.workspace.findUniqueOrThrow({ where: { tenant } });
+  const workspace = await tx.workspace.findUniqueOrThrow({ where: { tenant } });
+  const form = formKey(b.form);
+  const w = await formState(tx, workspace, form);
+  if (action === "create-form") {
+    const name = str(100).parse(b.name);
+    const key = slug.parse(b.slug);
+    const draft = b.copy === true ? w.draft : defaults;
+    check(draft && typeof draft === "object", "Choose a valid draft.", 400);
+    await tx.reportingForm.create({ data: { tenant, slug: key, name, draft } });
+    await audit(tx, tenant, m.id, "Created reporting form " + key);
+    return { form: key };
+  }
   if (action === "invite") {
     const data = z
       .object({
@@ -215,6 +330,11 @@ export async function manage(tx: Tx, m: Member, action: string, b: any) {
         expiry: z.string().optional(),
       })
       .parse(b);
+    check(
+      subscriptionsEnabled || !["Finance", "Partner"].includes(data.role),
+      "This role requires subscriptions.",
+      400,
+    );
     check(
       !data.reserve || (data.role === "Independent" && !data.identity),
       "A reserve must be independent and cannot have identity access.",
@@ -231,6 +351,7 @@ export async function manage(tx: Tx, m: Member, action: string, b: any) {
       "External access needs a future expiry.",
       400,
     );
+    checkNewMember(data.email, m.email);
     const candidate = await tx.member.create({
       data: { ...data, tenant, expiry },
     });
@@ -289,17 +410,19 @@ export async function manage(tx: Tx, m: Member, action: string, b: any) {
       400,
     );
     const step = z.number().int().min(1).max(13).parse(b.step);
-    await tx.workspace.update({
-      where: { tenant },
-      data: {
-        step,
-        draft,
-        tested:
-          JSON.stringify(draftSchema.parse(w.draft)) ===
-            JSON.stringify(draft) && w.tested,
-      },
+    await updateForm(tx, tenant, form, {
+      step,
+      draft,
+      tested:
+        JSON.stringify(draftSchema.parse(w.draft)) === JSON.stringify(draft) &&
+        w.tested,
     });
-    await audit(tx, tenant, m.id, "Saved portal draft");
+    await audit(
+      tx,
+      tenant,
+      m.id,
+      "Saved portal draft" + (form ? " " + form : ""),
+    );
     return { saved: true };
   }
   if (action === "publish") {
@@ -331,12 +454,18 @@ export async function manage(tx: Tx, m: Member, action: string, b: any) {
     const config = settings.parse(w.draft);
     check(w.tested, "Submit a test report using this draft first.", 409);
     const version = w.version + 1;
-    await tx.revision.create({ data: { tenant, version, config } });
-    await tx.workspace.update({
-      where: { tenant },
-      data: { published: config, version, step: 13 },
+    await tx.revision.create({ data: { tenant, form, version, config } });
+    await updateForm(tx, tenant, form, {
+      published: config,
+      version,
+      step: 13,
     });
-    await audit(tx, tenant, m.id, "Published revision " + version);
+    await audit(
+      tx,
+      tenant,
+      m.id,
+      "Published revision " + version + (form ? " " + form : ""),
+    );
     return { version };
   }
   check(false, "Unknown setting.", 404);

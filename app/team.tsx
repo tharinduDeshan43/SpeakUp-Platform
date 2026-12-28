@@ -1,4 +1,5 @@
 "use client";
+import { subscriptionsEnabled } from "../shared/features";
 import { useState } from "react";
 import { Inbox, ShieldCheck, Users } from "lucide-react";
 import { api, Field, Check, Submit, fd, useJob, surfaceRoot } from "./ui";
@@ -182,7 +183,13 @@ export function Team({ me, initialRole, reload, onReturn }: TeamProps) {
                 }
                 options={[
                   { id: "", name: "Choose a role" },
-                  ...otherRoles.map((id) => ({ id, name: id })),
+                  ...otherRoles
+                    .filter(
+                      (role) =>
+                        subscriptionsEnabled ||
+                        !["Partner", "Finance"].includes(role),
+                    )
+                    .map((id) => ({ id, name: id })),
                 ]}
               />
               <p className="role-description" aria-live="polite">
@@ -246,7 +253,7 @@ export function Team({ me, initialRole, reload, onReturn }: TeamProps) {
             </li>
             <li>
               {surfaceRoot
-                ? "Choose Request code, then enter the code from the private test mailbox and sign in."
+                ? "Choose Request code and check the member’s own inbox. For existing .invalid accounts, use the verified test inbox."
                 : "Choose Request code, run the copied command in the project folder, then enter the code and sign in."}
             </li>
             <li>

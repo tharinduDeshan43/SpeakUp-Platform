@@ -261,13 +261,6 @@ summary {
   background: #f1efff;
   color: #4b3f88;
 }
-.sandbox {
-  text-align: center;
-  background: #262343;
-  color: #fff;
-  padding: 5px;
-  font-size: 12px;
-}
 table {
   width: 100%;
   text-align: start;
@@ -708,6 +701,16 @@ footer {
   max-width: 220px;
   width: 90%;
 }
+.form-manager { padding: 22px 26px; }
+.form-picker { display:grid; grid-template-columns:minmax(0,1fr) auto; align-items:end; gap:16px; }
+.form-picker label { margin:0; min-width:0; }
+.form-picker select { text-overflow:ellipsis; }
+.form-manager form { border-top:1px solid #e4e5ed; padding-top:16px; }
+.form-address { overflow-wrap:anywhere; }
+@media(max-width:600px) {
+  .form-picker {grid-template-columns:minmax(0,1fr); gap:12px;}
+  .form-manager {padding:18px;}
+}
 .portal .card {
   border-top: 5px solid var(--brand);
 }
@@ -1120,8 +1123,7 @@ footer {
   button,
   .btn,
   footer,
-  form,
-  .sandbox {
+  form {
     display: none !important;
   }
   .workspace {

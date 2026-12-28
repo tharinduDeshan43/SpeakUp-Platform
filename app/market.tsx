@@ -34,6 +34,7 @@ import {
   useJob,
   here,
 } from "./ui";
+import { subscriptionsEnabled } from "../shared/features";
 import { pages } from "./copy";
 const groups: Record<string, string[]> = {
   Product: [
@@ -115,7 +116,7 @@ export function Market({
                 )}
               </div>
             ))}
-            <a href={here("/pricing")}>Pricing</a>
+            {subscriptionsEnabled && <a href={here("/pricing")}>Pricing</a>}
             <a href={here("/about")}>About us</a>
           </nav>
           <div className="row">
@@ -123,7 +124,7 @@ export function Market({
               Log in
             </a>
             <a className="btn" href={o.staff + "/register"}>
-              Start free trial <ArrowRight size={16} />
+              Get started <ArrowRight size={16} />
             </a>
             <button
               aria-label="Menu"
@@ -151,13 +152,12 @@ export function Market({
             </p>
             <div className="row center">
               <a className="btn" href={o.staff + "/register"}>
-                Start free trial <ArrowRight size={19} />
+                Create a workspace <ArrowRight size={19} />
               </a>
               <a className="btn outline" href={here("/demo")}>
                 <CalendarDays size={18} /> Book a demo
               </a>
             </div>
-            <Preview />
           </section>
           <section className="wrap intro">
             <h2>From first report to follow-up</h2>
@@ -190,7 +190,7 @@ export function Market({
             ))}
             {kind ? (
               <Contact kind={kind} />
-            ) : path === "pricing" ? (
+            ) : subscriptionsEnabled && path === "pricing" ? (
               <Plans href={o.staff + "/register"} />
             ) : path === "status" ? (
               <Status />
@@ -221,9 +221,7 @@ export function Market({
               </div>
             ))}
           </div>
-          <small>
-            © InTalent Technologies · Local evaluation with fictional data
-          </small>
+          <small>© InTalent Technologies</small>
         </div>
       </footer>
     </div>

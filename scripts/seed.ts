@@ -6,6 +6,7 @@ for (const [slug, name, country, size] of [
   ["singapore-services", "Singapore Services", "Singapore", 300],
   ["platform", "Platform", "Local", 1],
 ] as const) {
+  if (slug !== "platform" && !process.argv.includes("--fixtures")) continue;
   if (await db.directory.findUnique({ where: { slug } })) continue;
   const dir = await db.directory.create({ data: { slug, demo: true } });
   const tenant = dir.id;

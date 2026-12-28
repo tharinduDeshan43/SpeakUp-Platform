@@ -5,7 +5,9 @@ import { randomUUID } from "node:crypto";
 const market = process.env.MARKET_ORIGIN!,
   staff = process.env.STAFF_ORIGIN!,
   portal = process.env.PORTAL_ORIGIN!,
-  site = portal + "/abc-holdings";
+  // Keep automated sign-ins and report alerts on a local-only company.
+  fixture = "ceylon-technologies",
+  site = portal + "/" + fixture;
 const button = (page: Page, name: string) =>
   page.getByRole("button", { name, exact: true });
 test("same address in two companies resolves only the requested company code", async ({
@@ -59,7 +61,7 @@ test("same address in two companies resolves only the requested company code", a
   }
 });
 async function signin(page: Page, role: string) {
-  const email = role + "@abc-holdings.invalid";
+  const email = role + "@" + fixture + ".invalid";
   await page.goto(staff);
   await expect(
     page.getByText("your@email.invalid", { exact: false }),
@@ -67,11 +69,11 @@ async function signin(page: Page, role: string) {
   await expect(page.getByRole("button", { name: "Copy command" })).toHaveCount(
     0,
   );
-  await page.getByLabel("Company site address").fill("abc-holdings");
+  await page.getByLabel("Company site address").fill(fixture);
   await page.getByLabel("Work email").fill(email);
   await button(page, "Request code").click();
   await expect(page.getByLabel("Verification code")).toBeVisible();
-  const command = "node scripts/mail.mjs " + email + " abc-holdings";
+  const command = "node scripts/mail.mjs " + email + " " + fixture;
   await expect(page.locator("code")).toHaveText(command);
   await page.context().grantPermissions(["clipboard-write"], { origin: staff });
   // Capture the clipboard write without replacing the user's clipboard contents.
@@ -104,23 +106,19 @@ test("local code helper rejects the old placeholder and an unrelated workspace",
     expect(result.stderr).toContain("Request code");
   }
 });
-test("marketing, sample controls, demo intake and trial link", async ({
-  page,
-}) => {
+test("marketing, contact and free registration", async ({ page }) => {
   page.on("pageerror", (e) => console.log(e.message.slice(0, 120)));
   page.on("console", (e) => {
     if (e.type() === "error") console.log(e.text().slice(0, 160));
   });
   expect((await page.request.get(market + "/favicon.ico")).status()).toBe(200);
   await page.goto(market);
-  await expect(page.getByText("Total reports")).toBeVisible();
+  await expect(page.getByText("Create a workspace")).toBeVisible();
+  await expect(page.getByText("Pricing", { exact: true })).toHaveCount(0);
   await page.screenshot({ path: ".local/home.png" });
-  await page.getByLabel("Sample period").selectOption("28");
-  await button(page, "Case inbox").click();
-  await expect(page.locator("table")).toBeVisible();
   await page.setViewportSize({ width: 390, height: 844 });
   await page.goto(market);
-  await expect(page.getByText("Total reports")).toBeVisible();
+  await expect(page.getByText("Create a workspace")).toBeVisible();
   await page.screenshot({ path: ".local/mobile.png" });
   await page.getByText("Book a demo").click();
   await page.getByLabel("Name").fill("Fictional Example");
@@ -128,7 +126,7 @@ test("marketing, sample controls, demo intake and trial link", async ({
   await page.getByLabel("Message").fill("QA demo request");
   await button(page, "Send request").click();
   await expect(page.getByText(/saved in the local/)).toBeVisible();
-  await page.getByText("Start free trial").first().click();
+  await page.goto(staff + "/register");
   await expect(page.getByLabel("Company legal name")).toBeVisible();
 });
 test("mobile reporter, Arabic direction, keyboard input, intake and private replies", async ({

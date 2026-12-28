@@ -15,13 +15,11 @@ async function sign(p: Page, role: string) {
   await p.getByLabel("Work email").fill(email);
   await click(p, "Request code");
   await expect(p.getByLabel("Verification code")).toBeVisible();
-  await p
-    .getByLabel("Verification code")
-    .fill(
-      execFileSync(process.execPath, ["scripts/mail.mjs", email], {
-        encoding: "utf8",
-      }).trim(),
-    );
+  await p.getByLabel("Verification code").fill(
+    execFileSync(process.execPath, ["scripts/mail.mjs", email], {
+      encoding: "utf8",
+    }).trim(),
+  );
   await click(p, "Sign in");
   await expect(p.getByText("Sign out")).toBeVisible();
 }
@@ -60,8 +58,9 @@ test("readiness evidence, subscription and policy approval", async ({
   const file = page.waitForEvent("download");
   await click(page, "Download configuration evidence");
   expect((await file).suggestedFilename()).toBe("configuration-evidence.json");
-  await click(page, "Subscription");
-  await expect(page.getByText(/Trial ends/)).toBeVisible();
+  await expect(page.getByRole("button", { name: "Subscription" })).toHaveCount(
+    0,
+  );
   await click(page, "Ethics");
   const title = "Fictional policy " + Date.now();
   await page.getByLabel(/Title/).fill(title);

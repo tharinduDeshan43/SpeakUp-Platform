@@ -65,6 +65,7 @@
     "start": "node --env-file=.env --import tsx api/server.ts",
     "check": "tsc --noEmit",
     "check:services": "node scripts/test-services.mjs",
+    "setup:resend": "node --import tsx scripts/resend-setup.mjs",
     "build:preview": "node scripts/domain/build.mjs",
     "test:preview": "node scripts/domain/smoke.mjs",
     "test": "node --env-file=.env node_modules/vitest/vitest.mjs run",

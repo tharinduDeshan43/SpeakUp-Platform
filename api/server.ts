@@ -15,6 +15,7 @@ import { Problem, db, origins, Surface, limit, scope, serialize } from "./base";
 import { pushNotices } from "./outbox";
 import { reminders } from "./cases";
 import { service } from "./service";
+import { subscriptionsEnabled } from "../shared/features";
 import { stripeSandbox } from "./stripe";
 import { verifiedPayment } from "./billing";
 const dev = process.argv.includes("--dev");
@@ -155,7 +156,7 @@ app.use((req, res, next) => {
   }
   return web.getRequestHandler()(req, res);
 });
-if (process.env.STRIPE_TEST_WEBHOOK_SECRET) {
+if (subscriptionsEnabled && process.env.STRIPE_TEST_WEBHOOK_SECRET) {
   const adapter = stripeSandbox(process.env.STRIPE_TEST_WEBHOOK_SECRET);
   app.post(
     "/api/hooks/stripe-test",
@@ -204,8 +205,9 @@ const servers = Object.entries(origins).map(([surface, o]) => {
       }
       app(req, res);
     });
-    return server.listen(resolve(realpathSync(".local"), surface + ".sock"), () =>
-      console.log("Private socket", surface),
+    return server.listen(
+      resolve(realpathSync(".local"), surface + ".sock"),
+      () => console.log("Private socket", surface),
     );
   }
   return createServer(app).listen(

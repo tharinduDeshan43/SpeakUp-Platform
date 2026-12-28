@@ -98,15 +98,13 @@ test("register, verify, resume a draft, test, publish and collect anonymous surv
       await roleCard("Other roles").check();
       await expect(additional).toHaveValue("");
       await expect(additional).toHaveJSProperty("required", true);
-      await expect(additional.getByRole("option")).toHaveCount(8);
+      await expect(additional.getByRole("option")).toHaveCount(6);
       for (const extra of [
         "Investigator",
         "External",
         "Survey",
-        "Finance",
         "Employee",
         "Compliance",
-        "Partner",
       ]) {
         await additional.selectOption(extra);
         await expect(page.locator(".role-description")).not.toBeEmpty();
@@ -167,7 +165,46 @@ test("register, verify, resume a draft, test, publish and collect anonymous surv
   await expect(publication).toBeEnabled();
   page.on("dialog", (d) => d.accept());
   await click(page, "Publish website");
-  await expect(page.getByText("Published locally.")).toBeVisible();
+  await expect(page.getByText("Form published.")).toBeVisible();
+  // An owner can publish a second form without losing the original link or
+  // sharing its test approval. Return to the main form for the case journey.
+  await click(page, "New form");
+  await page.getByLabel("Form name", { exact: true }).fill("Site safety");
+  await page.getByLabel(/Copy the current form/).check();
+  await click(page, "Create form");
+  const picker = page.getByRole("combobox", {
+    name: "Reporting form",
+    exact: true,
+  });
+  await expect(picker).toHaveValue("site-safety");
+  await step.selectOption("13");
+  await expect(publication).toBeDisabled();
+  await click(page, "Go to step 12");
+  await page.getByLabel("Test category").selectOption("Theft");
+  await page.getByLabel(/Where was/).selectOption("Locker");
+  await page.getByLabel("Test description").fill("Second form test");
+  await click(page, "Submit test");
+  await expect(
+    page.getByText("Test submitted to the test inbox."),
+  ).toBeVisible();
+  await click(page, "Save and continue");
+  await click(page, "Publish website");
+  await expect(page.getByText("Form published.")).toBeVisible();
+  const extraLink = portal + "/" + slug + "/form/site-safety";
+  await expect(
+    page.getByRole("link", { name: "Open reporting website" }),
+  ).toHaveAttribute("href", extraLink);
+  await click(page, "Integration");
+  await expect(page.getByRole("link", { name: extraLink })).toBeVisible();
+  const extra = await browser.newPage();
+  await extra.goto(extraLink);
+  await expect(extra.getByText("New Company · Site safety")).toBeVisible();
+  await extra.close();
+  await click(page, "Portal setup");
+  await picker.selectOption("");
+  await expect(
+    page.getByRole("link", { name: "Open reporting website" }),
+  ).toHaveAttribute("href", portal + "/" + slug);
   const audience = await browser.newPage();
   await audience.goto(portal + "/" + slug);
   await expect(audience.getByText("New Company")).toBeVisible();
@@ -283,41 +320,9 @@ test("register, verify, resume a draft, test, publish and collect anonymous surv
   await click(page, "Close campaign");
   await expect(page.getByText("Closed · 5 submissions")).toBeVisible();
   await expect(page.getByText("4 / 5", { exact: true })).toBeVisible();
-  await click(page, "Subscription");
-  await page.getByRole("button", { name: /^Invoice Starter/ }).click();
-  const row = page
-    .locator("section")
-    .filter({ hasText: /Invoice [a-f0-9-]{36} ·/ })
-    .last();
-  const invoice = (await row.innerText()).match(/Invoice ([a-f0-9-]{36})/)![1];
-  const operator = await browser.newPage();
-  operator.on("dialog", (d) => d.accept());
-  await operator.goto(process.env.PLATFORM_ORIGIN!);
-  const ops = "platform@platform.invalid";
-  await operator.getByLabel("Work email").fill(ops);
-  await click(operator, "Request code");
-  await expect(operator.getByLabel("Verification code")).toBeVisible();
-  await operator.getByLabel("Verification code").fill(
-    execFileSync(process.execPath, ["scripts/mail.mjs", ops, "platform"], {
-      encoding: "utf8",
-    }).trim(),
+  await expect(page.getByRole("button", { name: "Subscription" })).toHaveCount(
+    0,
   );
-  await click(operator, "Sign in");
-  await operator.getByText("Service configuration · local evaluation").click();
-  await expect(operator.getByText("Test database responded")).toBeVisible();
-  await operator.getByText("Verify a fictional bank transfer").click();
-  await operator.getByLabel("Company site address").fill(slug);
-  await operator.getByLabel("Invoice number").fill(invoice);
-  await operator.getByLabel("Total in USD").fill("29");
-  await operator.getByLabel("Fictional bank reference").fill(randomUUID());
-  await click(operator, "Confirm transfer");
-  await expect(operator.getByText(/Local settlement recorded/)).toBeVisible();
-  await operator.close();
-  await click(page, "Refresh billing status");
-  const receipt = page.waitForEvent("download");
-  await click(page, "Download receipt");
-  expect((await receipt).suggestedFilename()).toContain(invoice);
-
   await click(page, "Team");
   const reserves: Page[] = [];
   for (const name of ["east", "west"]) {

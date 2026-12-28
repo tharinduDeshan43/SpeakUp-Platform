@@ -38,15 +38,17 @@ const templates = {
     "I had opportunities to suggest improvements.",
   ],
 };
+import { subscriptionsEnabled } from "../shared/features";
 export function Programs({ tab, me, reload }: any) {
-  if (tab === "Readiness") return <Readiness />;
+  if (tab === "Readiness") return <Readiness form={me.form} />;
   if (tab === "Operations") return <Operations me={me} reload={reload} />;
   if (tab === "Feedback") return <Feedback me={me} />;
-  if (tab === "Subscription") return <Billing me={me} />;
+  if (subscriptionsEnabled && tab === "Subscription")
+    return <Billing me={me} />;
   return <Ethics me={me} />;
 }
-function Readiness() {
-  const d = useData("readiness"),
+function Readiness({ form }: { form: string }) {
+  const d = useData("readiness", { form }),
     j = useJob();
   if (!d.data) return d.state;
   return (
@@ -69,7 +71,7 @@ function Readiness() {
               download(
                 "configuration-evidence.json",
                 JSON.stringify(
-                  await api("readiness", { export: true }),
+                  await api("readiness", { form, export: true }),
                   null,
                   2,
                 ),
@@ -520,7 +522,7 @@ function Operations({ me, reload }: any) {
           ))}
         </div>
       </details>
-      <Transfer />
+      {subscriptionsEnabled && <Transfer />}
       <div className="card">
         <h2>Support and enquiries</h2>
         {!me.requests.length && <p>No enquiries yet.</p>}
@@ -549,33 +551,35 @@ function Operations({ me, reload }: any) {
           </section>
         ))}
       </div>
-      <form
-        className="card"
-        onSubmit={(e) => {
-          const b = fd(e);
-          if (confirm("Publish changes to this price?"))
-            j.run(async () => {
-              await api("price", {
-                id: b.id,
-                cap: Number(b.cap),
-                usd: Number(b.usd),
-              });
-              await reload();
-            }, "Saved.");
-        }}
-      >
-        <h2>Plan catalogue</h2>
-        {me.plans.map((p: any) => (
-          <p key={p.id}>
-            {p.id} · USD {p.usd} · Limit {p.cap}
-          </p>
-        ))}
-        <Field name="id" label="Plan name · match exactly to edit" />
-        <Field name="cap" label="Employee limit" type="number" min={1} />
-        <Field name="usd" label="Monthly USD" type="number" min={0} />
-        {j.feedback}
-        <Submit busy={j.busy}>Save plan</Submit>
-      </form>
+      {subscriptionsEnabled && (
+        <form
+          className="card"
+          onSubmit={(e) => {
+            const b = fd(e);
+            if (confirm("Publish changes to this price?"))
+              j.run(async () => {
+                await api("price", {
+                  id: b.id,
+                  cap: Number(b.cap),
+                  usd: Number(b.usd),
+                });
+                await reload();
+              }, "Saved.");
+          }}
+        >
+          <h2>Plan catalogue</h2>
+          {me.plans.map((p: any) => (
+            <p key={p.id}>
+              {p.id} · USD {p.usd} · Limit {p.cap}
+            </p>
+          ))}
+          <Field name="id" label="Plan name · match exactly to edit" />
+          <Field name="cap" label="Employee limit" type="number" min={1} />
+          <Field name="usd" label="Monthly USD" type="number" min={0} />
+          {j.feedback}
+          <Submit busy={j.busy}>Save plan</Submit>
+        </form>
+      )}
     </>
   );
 }

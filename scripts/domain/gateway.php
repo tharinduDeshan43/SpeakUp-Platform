@@ -1,6 +1,7 @@
 <?php
 declare(strict_types=1);
-// Private test client. The running app and database remain on their own Unix sockets.
+// SPEAKUP_EMAIL_OTP — landing pages are public, staff sessions require emailed codes.
+// The app and database still listen only on private Unix sockets.
 const HOST = 'preview.example.invalid';
 const ORIGIN = 'https://' . HOST;
 const PREFIX = '/speakup-test/';
@@ -28,31 +29,6 @@ function fail(int $status, string $message): never {
     exit;
 }
 
-function lockPage(bool $bad): never {
-    if ($bad) http_response_code(401);
-    header('Content-Type: text/html; charset=utf-8');
-    ?>
-<!doctype html>
-<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Private test | InTalent SpeakUp</title>
-<style>
-*{box-sizing:border-box}body{margin:0;display:grid;min-height:100vh;place-items:center;background:#f6f7fc;color:#181737;font:16px/1.5 system-ui,sans-serif;padding:20px}
-main{width:min(100%,450px)}form{border:1px solid #dedff1;padding:clamp(22px,6vw,38px);background:white;border-radius:22px;box-shadow:0 12px 35px #30226708}
-header{display:flex;align-items:center;gap:11px;font-size:27px;font-weight:750;line-height:1;letter-spacing:-1px;margin:0 0 22px}header small{display:block;font-size:13px;letter-spacing:0;margin-bottom:3px}
-span{color:#6641e8}h1{font-size:30px;letter-spacing:-1px;margin:0}p{font-size:15px;color:#515370;margin:8px 0 25px}label{font-size:14px;font-weight:600}
-input,button{display:block;width:100%;font:inherit;border-radius:10px;padding:13px 14px}input{border:1px solid #bdc0df;margin-top:7px}button{border:0;margin-top:20px;background:#633ee7;color:#fff;font-weight:600;cursor:pointer}
-input:focus,button:focus-visible{outline:3px solid #b7a8fa;outline-offset:2px}button:hover{background:#502dcb}p[role]{color:#a51634;margin:12px 0}
-</style></head><body><main><header>
-<svg width="42" height="44" viewBox="0 0 40 42" aria-hidden="true"><path d="M20 1 38 8v11q0 14-18 22Q2 33 2 19V8Z" fill="#6844ef"/><path d="M2 8 20 1l18 7-18 7Z" fill="#906dff"/><path d="M10 15a4 4 0 0 1 4-4h12a4 4 0 0 1 4 4v7a4 4 0 0 1-4 4h-6l-6 5v-5a4 4 0 0 1-4-4Z" fill="white"/><path d="m15.5 18 3 3 6-6" stroke="#6944eb" stroke-width="2.6" fill="none" stroke-linecap="round"/></svg>
-<div><small>InTalent</small>Speak<span>Up</span></div></header>
-<form method="post" autocomplete="off"><h1>Private test site</h1>
-<p>For invited testers only. Use fictional information and reports.</p>
-<label>Test password<input name="access" type="password" autocomplete="off" required maxlength="80"></label>
-<?php if ($bad): ?><p role="alert">Check the test password and try again.</p><?php endif; ?>
-<button type="submit">Open test site &rarr;</button></form></main></body></html>
-<?php exit;
-}
-
 if (($_SERVER['HTTPS'] ?? '') !== 'on' || ($_SERVER['HTTP_HOST'] ?? '') !== HOST)
     fail(404,'Unavailable.');
 $uri = explode('?',$_SERVER['REQUEST_URI'] ?? '',2)[0];
@@ -66,57 +42,18 @@ if (intval($_SERVER['CONTENT_LENGTH'] ?? 0) > 7340032) fail(413,'Body too large.
 $api = preg_match('~^(website|company|report|intalent)/api/([a-z][a-z0-9-]{0,48})$~D',$route,$match);
 $asset = in_array($route,['preview.js','preview.css'],true);
 $page = $route === '' || preg_match('~^(website|company|report|intalent)(/[a-zA-Z0-9_-]+)*/?$~D',$route);
-if (!$page && !$asset && $route !== 'lock') fail(404,'Unavailable.');
+if (!$page && !$asset && !$api) fail(404,'Unavailable.');
 if (str_contains($route,'/api/') && !$api) fail(404,'Unavailable.');
-$verifier = trim((string)@file_get_contents(__DIR__.'/access.sha256'));
-if (!preg_match('/^[a-f0-9]{64}$/D',$verifier)) fail(503,'Test site unavailable.');
-ini_set('session.use_strict_mode','1');
-ini_set('session.use_only_cookies','1');
-ini_set('session.use_trans_sid','0');
-ini_set('session.gc_maxlifetime','1800');
-session_cache_limiter('');
-session_save_path(__DIR__.'/sessions');
-session_name('SPEAKUPTEST');
-session_set_cookie_params(['path'=>PREFIX,'secure'=>true,'httponly'=>true,'samesite'=>'Strict']);
-$unlock = !$api && $page && $method === 'POST';
-if ($unlock) {
-    $provided = $_POST['access'] ?? '';
-    if (!is_string($provided) || !hash_equals($verifier,hash('sha256',$provided))) lockPage(true);
-    if (!session_start() || !session_regenerate_id(true)) fail(503,'Test session unavailable.');
-    $_SESSION = ['opened'=>time(),'active'=>time(),'tag'=>$verifier];
-    session_write_close();
-    header('Location: '.ORIGIN.$uri,true,303);
-    exit;
-}
-if (isset($_COOKIE[session_name()]) && !session_start()) fail(503,'Session unavailable.');
-$authenticated = ($_SESSION['tag'] ?? '') === $verifier &&
-    time()-($_SESSION['active'] ?? 0) < 1800 && time()-($_SESSION['opened'] ?? 0) < 28800;
-if ($route === 'lock' && $method === 'POST') {
-    if (session_status() === PHP_SESSION_ACTIVE) session_destroy();
-    setcookie(session_name(),'', ['expires'=>1,'path'=>PREFIX,'secure'=>true,'httponly'=>true,'samesite'=>'Strict']);
-    header('Location: '.ORIGIN.PREFIX,true,303);
-    exit;
-}
-if (!$authenticated) {
-    if (session_status() === PHP_SESSION_ACTIVE) session_destroy();
-    if ($api || $asset) {
-        header('X-Preview-Locked: 1');
-        fail(401,'Test sign-in required.');
-    }
-    lockPage(false);
-}
-$_SESSION['active']=time();
+if (!$api && $method === 'POST') fail(405,'Request refused.');
 if ($asset) {
-    session_write_close();
     header('Content-Type: '.($route === 'preview.js'?'application/javascript':'text/css').'; charset=utf-8');
     readfile(__DIR__.'/'.$route);
     exit;
 }
 if (!$api) {
-    session_write_close();
     header('Content-Type: text/html; charset=utf-8');
     ?><!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-    <title>InTalent SpeakUp | Private test</title>
+    <title>InTalent SpeakUp | Test</title>
     <link rel="stylesheet" href="<?=PREFIX?>preview.css">
     <script src="<?=PREFIX?>preview.js" defer></script></head>
     <body><div id="app"></div></body></html><?php
@@ -136,13 +73,35 @@ $account=in_array($op,['register','login','challenge','contact'],true) ||
     ($op==='manage' && ($input['action']??'')==='invite');
 if ($account) {
     $email=is_string($input['email']??null)?strtolower(trim($input['email'])):'';
-    if (!preg_match('/^[a-z0-9_.+@-]+\.invalid$/D',$email) || !filter_var($email,FILTER_VALIDATE_EMAIL))
+    if (!filter_var($email,FILTER_VALIDATE_EMAIL)) fail(400,'Enter a valid email address.');
+    if ($op==='contact' && !str_ends_with($email,'.invalid'))
         fail(400,'This test site only accepts fictional emails ending in .invalid.');
 }
-// Never expose the host, cookies or headers of the private upstream to the browser.
+$staff=in_array($surface,['staff','platform'],true);
+if ($staff) {
+    // Use a new namespace so no previous shared-password session grants access.
+    ini_set('session.use_strict_mode','1');
+    ini_set('session.use_only_cookies','1');
+    ini_set('session.use_trans_sid','0');
+    ini_set('session.gc_maxlifetime','1800');
+    session_cache_limiter('');
+    session_save_path(__DIR__.'/sessions');
+    session_name('SPEAKUPEMAIL');
+    session_set_cookie_params(['path'=>PREFIX,'secure'=>true,'httponly'=>true,'samesite'=>'Strict']);
+    if (isset($_COOKIE[session_name()]) && !session_start()) fail(503,'Session unavailable.');
+    if (session_status() === PHP_SESSION_ACTIVE) {
+        if (time()-($_SESSION['active']??0) >= 1800 || time()-($_SESSION['opened']??0) >= 28800)
+            $_SESSION=[];
+        $_SESSION['active']=time();
+    }
+    $open=in_array($op,['challenge','login','health','plans'],true) ||
+        ($surface==='staff' && in_array($op,['register','email-mode'],true));
+    if (!$open && !isset($_SESSION[$surface])) fail(401,'Please sign in.');
+}
+// Only server-side session storage holds the private upstream cookie.
 $curl=curl_init($origin.'/api/'.$op);
 $headers=['Content-Type: application/json','Origin: '.$origin,'X-Speak: 1','Expect:'];
-if (isset($_SESSION[$surface])) $headers[]='Cookie: speak_'.$surface.'='.$_SESSION[$surface];
+if ($staff && isset($_SESSION[$surface])) $headers[]='Cookie: speak_'.$surface.'='.$_SESSION[$surface];
 $cookie=null;
 curl_setopt_array($curl,[
     CURLOPT_UNIX_SOCKET_PATH=>ROOT.'/.local/'.$surface.'.sock',
@@ -154,26 +113,30 @@ curl_setopt_array($curl,[
         return strlen($line);
     }
 ]);
-$start=time();
 $result=curl_exec($curl);
 $status=curl_getinfo($curl,CURLINFO_RESPONSE_CODE);
 if ($result === false || $status<200 || $status>=600 || !str_starts_with((string)curl_getinfo($curl,CURLINFO_CONTENT_TYPE),'application/json'))
     fail(503,'Private test application unavailable.');
-if ($op==='logout') unset($_SESSION[$surface]);
-if ($op==='login' && $status===200 && $cookie) $_SESSION[$surface]=$cookie;
-session_write_close();
-// Only show a newly issued local fixture code for the requested fictional account.
-if ($op==='challenge' && $status===200 && in_array($surface,['staff','platform'],true)) {
-    $site=$surface==='platform'?'platform':strtolower(trim($input['slug']??''));
-    $env=parse_ini_file(ROOT.'/.env',false,INI_SCANNER_RAW);
-    if (isset($env['AUDIT_KEY'])) {
-        $mail=ROOT.'/.local/mail/'.hash_hmac('sha256',$site.':'.$email,$env['AUDIT_KEY']).'.txt';
-        if (is_file($mail) && filemtime($mail)>=$start) {
-            $parts=file($mail, FILE_IGNORE_NEW_LINES);
-            if (($parts[0]??'')===$email && preg_match('/^[0-9]{8}$/D',$parts[1]??''))
-                $result=json_encode(['requested'=>true,'testCode'=>$parts[1]]);
-        }
-    }
+if ($staff && $op==='challenge' && $status===200) {
+    $channel=json_decode($result,true)['delivery'] ?? '';
+    if ($channel!=='resend-test' && !($surface==='staff' && $channel==='email'))
+        fail(503,'Email sign-in unavailable.');
+    // Send only a receipt to the browser, even if the upstream response changes.
+    $result=json_encode(['requested'=>true,'delivery'=>$channel]);
+}
+if ($staff && $op==='login' && $status===200) {
+    if (!$cookie || (session_status() !== PHP_SESSION_ACTIVE && !session_start()) ||
+        !session_regenerate_id(true)) fail(503,'Session unavailable.');
+    $_SESSION['opened'] ??= time();
+    $_SESSION['active']=time();
+    $_SESSION[$surface]=$cookie;
+}
+if ($staff && session_status() === PHP_SESSION_ACTIVE) {
+    if ($op==='logout') unset($_SESSION[$surface]);
+    if (!isset($_SESSION['staff']) && !isset($_SESSION['platform'])) {
+        session_destroy();
+        setcookie(session_name(),'', ['expires'=>1,'path'=>PREFIX,'secure'=>true,'httponly'=>true,'samesite'=>'Strict']);
+    } else session_write_close();
 }
 header('Content-Type: application/json; charset=utf-8');
 http_response_code($status);

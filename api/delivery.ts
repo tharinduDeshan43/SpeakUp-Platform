@@ -1,4 +1,5 @@
 import nodemailer from "nodemailer";
+import { gmailSettings, type GmailSettings } from "./resend-test";
 import { check, email, env, slug } from "./base";
 import { z } from "zod";
 import { mkdir, writeFile } from "node:fs/promises";
@@ -40,7 +41,7 @@ export function messages(transport: Transport, sender: string) {
         "Use " +
           digits +
           " to sign in to " +
-          slug.parse(site) +
+          (site === "speakup" ? "SpeakUp" : slug.parse(site)) +
           " within ten minutes. Do not share this code. Ignore this email if you did not request it.",
       );
     },
@@ -95,31 +96,43 @@ export async function captureNotice(address: string) {
   );
 }
 
-// Used by a future reviewed deployment entry point only. No environment flag
-// in the current application can activate external delivery.
-export function reviewedSMTP(input: {
-  host: string;
-  from: string;
-  user: string;
-  pass: string;
-}) {
-  const host = z.hostname().parse(input.host);
-  check(input.user && input.pass, "Missing SMTP credentials.", 500);
-  return messages(
-    nodemailer.createTransport({
-      ...timeouts,
-      host,
-      port: 465,
-      secure: true,
-      tls: {
-        minVersion: "TLSv1.2",
-        rejectUnauthorized: true,
-        servername: host,
-      },
-      auth: { user: input.user, pass: input.pass },
-      logger: false,
-      debug: false,
-    }),
-    input.from,
-  );
+// A fixed Gmail endpoint prevents routing the App Password to an arbitrary SMTP host.
+export function gmailTransport(input: GmailSettings) {
+  const { from, pass } = gmailSettings.parse(input);
+  const host = "smtp.gmail.com";
+  return nodemailer.createTransport({
+    ...timeouts,
+    host,
+    connectionTimeout: 5000,
+    greetingTimeout: 5000,
+    socketTimeout: 7000,
+    port: 465,
+    secure: true,
+    tls: {
+      minVersion: "TLSv1.2",
+      rejectUnauthorized: true,
+      servername: host,
+    },
+    auth: { user: from, pass },
+    logger: false,
+    debug: false,
+  });
+}
+
+export function gmailChannel(sender: GmailSettings) {
+  return {
+    delivery: "email" as const,
+    binding: "gmail:" + sender.from + ":" + sender.enabledAt + ":",
+    async signIn(address: string, code: string) {
+      const to = email.parse(address);
+      check(!to.endsWith(".invalid"), "Invalid delivery destination.", 400);
+      const transport = gmailTransport(sender);
+      try {
+        // Never include a user-supplied workspace name or report information.
+        await messages(transport, sender.from).signIn(to, "speakup", code);
+      } finally {
+        transport.close();
+      }
+    },
+  };
 }

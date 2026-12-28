@@ -1,3 +1,4 @@
+import { subscriptionsEnabled } from "../shared/features";
 import Stripe from "stripe";
 import { z } from "zod";
 import type { PaymentProvider } from "./providers";
@@ -12,9 +13,10 @@ export function testClient(key: string) {
   );
   return new Stripe(key, { maxNetworkRetries: 0, timeout: 4500 });
 }
-export const checkoutClient = env.STRIPE_TEST_SECRET_KEY
-  ? testClient(env.STRIPE_TEST_SECRET_KEY)
-  : undefined;
+export const checkoutClient =
+  subscriptionsEnabled && env.STRIPE_TEST_SECRET_KEY
+    ? testClient(env.STRIPE_TEST_SECRET_KEY)
+    : undefined;
 type Sessions = Pick<
   Stripe["checkout"]["sessions"],
   "create" | "retrieve" | "expire"
@@ -32,8 +34,11 @@ export async function sandboxSession(
   check(currency === "USD" && amount > 0, "Invalid invoice total.", 409);
   const metadata = { tenant, invoice: id };
   if (env.PRIVATE_TEST_SOCKETS === "true") {
-    check(z.hostname().safeParse(env.TEST_PREVIEW_HOST).success,
-      "Configure the HTTPS preview hostname first.", 503);
+    check(
+      z.hostname().safeParse(env.TEST_PREVIEW_HOST).success,
+      "Configure the HTTPS preview hostname first.",
+      503,
+    );
   }
   const destination =
     env.PRIVATE_TEST_SOCKETS === "true"

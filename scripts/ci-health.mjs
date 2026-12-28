@@ -1,0 +1,65 @@
+// Probe only signed-out endpoints. Keep private URLs and response data out of CI logs.
+import { setTimeout as wait } from "node:timers/promises";
+const [domain, sha] = process.argv.slice(2);
+if (
+  !/^[a-z0-9][a-z0-9.-]*\.[a-z0-9]+$/.test(domain) ||
+  !/^[a-f0-9]{40}$/.test(sha)
+)
+  throw Error("Invalid test target");
+const origin = "https://" + domain;
+const base = origin + "/speakup-test/";
+async function probe(path, code, post = true) {
+  const res = await fetch(base + path, {
+    redirect: "error",
+    cache: "no-store",
+    signal: AbortSignal.timeout(9500),
+    ...(post
+      ? {
+          method: "POST",
+          headers: { origin, "X-Speak": "1" },
+          body: new URLSearchParams({ payload: "{}" }),
+        }
+      : {}),
+  });
+  if (res.status !== code) throw Error("Unexpected HTTP status");
+  return post ? res.json() : res.text();
+}
+async function run() {
+  const site = await probe("", 200, false);
+  if (
+    !site.includes("/speakup-test/preview.js") ||
+    site.includes('name="access"')
+  )
+    throw Error();
+  for (const a of ["company", "intalent", "report", "website"]) {
+    const status = await probe(a + "/api/health", 200);
+    if (status.healthy !== true || status.revision !== sha) throw Error();
+  }
+  for (const a of ["company", "intalent"]) await probe(a + "/api/me", 401);
+  if ((await probe("company/api/email-mode", 200)).personal !== true)
+    throw Error();
+  const bundle = await probe("preview.js", 200, false);
+  if (
+    !bundle.includes("New form") ||
+    !bundle.includes("Check your email") ||
+    bundle.includes("Fictional data only")
+  )
+    throw Error();
+  await probe("website/api/plans", 404);
+}
+for (let i = 0; i < 4; i++) {
+  try {
+    await run();
+    console.log(
+      "HTTPS checks passed for the expected release, four areas, staff access, forms and OTP.",
+    );
+    break;
+  } catch {
+    if (i === 3) {
+      console.error("HTTPS release or configuration check failed.");
+      process.exitCode = 1;
+      break;
+    }
+    await wait(2600);
+  }
+}

@@ -1,4 +1,5 @@
-import { it, expect, afterAll } from "vitest";
+vi.mock("../shared/features", () => ({ subscriptionsEnabled: true }));
+import { it, expect, afterAll, vi } from "vitest";
 import { service } from "../api/service";
 import { db, scope, defaults, token, mac } from "../api/base";
 import { readFile } from "node:fs/promises";

@@ -32,6 +32,7 @@ import {
   ClipboardCheck,
   ChartPie,
 } from "lucide-react";
+import { subscriptionsEnabled } from "../shared/features";
 import { Team } from "./team";
 import { Builder, Questions } from "./form-fields";
 import { selectedAnswers } from "../shared/form";
@@ -51,9 +52,9 @@ export function Staff({
     [loading, wait] = useState(true),
     [failed, fail] = useState(false);
   const j = useJob();
-  const reload = async () => {
+  const reload = async (form = me?.form || "") => {
     try {
-      set(await api("me"));
+      set(await api("me", form ? { form } : {}));
       fail(false);
     } catch (e: any) {
       if (e.status === 401) {
@@ -106,7 +107,7 @@ export function Staff({
     ["Portal setup", Settings2, owner],
     ["Team", Users, owner],
     ["Readiness", ClipboardCheck, owner],
-    ["Integration", Link2, owner && !!me.version],
+    ["Integration", Link2, owner && !!me.workspace?.version],
     [
       "Feedback",
       ChartPie,
@@ -120,7 +121,7 @@ export function Staff({
     [
       "Subscription",
       WalletCards,
-      ["Finance", "Owner", "Partner"].includes(me.role),
+      subscriptionsEnabled && ["Finance", "Owner", "Partner"].includes(me.role),
     ],
   ];
   const visible = tabs.filter((x) => x[2]),
@@ -167,7 +168,7 @@ export function Staff({
         </nav>
         <section className="stack">
           <div className="spread row">
-            <h1>{tab}</h1>
+            <h1>{tab || "Workspace"}</h1>
             <button
               className="outline"
               disabled={j.busy}
@@ -177,8 +178,18 @@ export function Staff({
             </button>
           </div>
           {j.feedback}
-          {tab === "Portal setup" ? (
-            <Setup me={me} reload={reload} openTeam={openTeam} o={o} />
+          {!tab ? (
+            <p className="card">
+              There are currently no tools available for this role.
+            </p>
+          ) : tab === "Portal setup" ? (
+            <Setup
+              key={me.form}
+              me={me}
+              reload={reload}
+              openTeam={openTeam}
+              o={o}
+            />
           ) : tab === "Team" ? (
             <Team
               me={me}
@@ -187,7 +198,7 @@ export function Staff({
               onReturn={() => select("Portal setup")}
             />
           ) : tab === "Integration" ? (
-            <Integration me={me} />
+            <Integration key={me.form} me={me} />
           ) : tab === "Cases" ? (
             <Cases me={me} reload={reload} />
           ) : (
@@ -199,7 +210,8 @@ export function Staff({
   );
 }
 function Register({ o }: { o: Origins }) {
-  const d = useData("plans"),
+  const mode = useData("email-mode", {}, !!previewRoot);
+  const d = useData("plans", {}, subscriptionsEnabled),
     j = useJob(),
     [created, set] = useState<any>();
   if (created)
@@ -224,11 +236,8 @@ function Register({ o }: { o: Origins }) {
           });
         }}
       >
-        <h1>Start your free trial</h1>
-        <p>
-          14 days for evaluation. No card required. Use fictional information
-          only.
-        </p>
+        <h1>Register your company</h1>
+        <p>Create a workspace and build as many reporting forms as you need.</p>
         <Field name="name" label="Company legal name" />
         <Field
           name="slug"
@@ -250,9 +259,23 @@ function Register({ o }: { o: Origins }) {
         </div>
         <Field name="address" label="Registered address" />
         <h3>Administrator</h3>
+        {mode.state}
+        {previewRoot && mode.data && (
+          <p>
+            {mode.data.personal
+              ? "Use an inbox you can access. You’ll need an email code to sign in. Gmail, Outlook and company addresses are welcome."
+              : "Use an address ending in .invalid. Sign-in codes go to the verified test inbox."}
+          </p>
+        )}
         <Field name="admin" label="First and last name" />
         <div className="pair">
-          <Field name="email" label="Business email" type="email" />
+          <Field
+            name="email"
+            label={
+              mode.data?.personal ? "Administrator email" : "Business email"
+            }
+            type="email"
+          />
           <Field name="phone" type="tel" label="Contact number" />
           <Field
             name="language"
@@ -265,8 +288,8 @@ function Register({ o }: { o: Origins }) {
             options={["USD", "EUR", "GBP", "LKR", "SGD", "AED"]}
           />
         </div>
-        {d.state}
-        {d.data && (
+        {subscriptionsEnabled && d.state}
+        {subscriptionsEnabled && d.data && (
           <Field
             name="plan"
             label="Trial plan"
@@ -282,7 +305,9 @@ function Register({ o }: { o: Origins }) {
           />
         )}
         {j.feedback}
-        <Submit busy={j.busy || !d.data}>Register company</Submit>
+        <Submit busy={j.busy || (subscriptionsEnabled && !d.data)}>
+          Register company
+        </Submit>
         <a className="link" href={here("/")}>
           Already registered? Sign in
         </a>
@@ -291,8 +316,8 @@ function Register({ o }: { o: Origins }) {
   );
 }
 function Login({ o, platform, initial, onLogin }: any) {
-  const [mailpit, capture] = useState(false);
-  const [sampleCode, showCode] = useState("");
+  const [delivery, setDelivery] = useState<string>("");
+  const mailpit = delivery === "mailpit";
   const [pending, set] = useState<{ slug: string; email: string } | null>(null),
     [details, remember] = useState(initial),
     [copyStatus, setCopyStatus] = useState(""),
@@ -318,8 +343,15 @@ function Login({ o, platform, initial, onLogin }: any) {
                 email: v.email.trim().toLowerCase(),
               };
               const result = await api("challenge", account);
-              if (previewRoot) showCode(result.testCode || "");
-              capture(result.delivery === "mailpit");
+              if (
+                previewRoot &&
+                result.delivery !== "resend-test" &&
+                (platform || result.delivery !== "email")
+              )
+                throw new Error(
+                  "Email sign-in is unavailable. Please try again later.",
+                );
+              setDelivery(result.delivery);
               remember(account);
               setCopyStatus("");
               set(account);
@@ -339,22 +371,22 @@ function Login({ o, platform, initial, onLogin }: any) {
         </h1>
         {pending ? (
           <>
-            {previewRoot ? (
+            {delivery === "email" ? (
               <div className="note">
-                <strong>Private test mailbox</strong>
+                <strong>Check your email</strong>
                 <p>
-                  {pending.email} · {pending.slug}
+                  If this account is active, look for “SpeakUp sign-in code” at{" "}
+                  <b style={{ overflowWrap: "anywhere" }}>{pending.email}</b>.
+                  Check your spam or junk folder too.
                 </p>
-                {sampleCode ? (
-                  <>
-                    <code style={{ fontSize: 22, letterSpacing: 3 }}>
-                      {sampleCode}
-                    </code>
-                    <p>Use this test code below. No email was sent.</p>
-                  </>
-                ) : (
-                  <p>No code was issued. Check your test company and email.</p>
-                )}
+              </div>
+            ) : delivery === "resend-test" ? (
+              <div className="note">
+                <strong>Check the verified test inbox</strong>
+                <p>
+                  Look for “SpeakUp test sign-in code” in your inbox or spam
+                  folder.
+                </p>
               </div>
             ) : (
               <>
@@ -421,7 +453,7 @@ function Login({ o, platform, initial, onLogin }: any) {
               autoComplete="one-time-code"
               pattern="[0-9]{8}"
               maxLength={8}
-              title="Enter the eight digits from the local mailbox"
+              title="Enter the eight digits from the sign-in message"
             />
             <button
               className="plain"
@@ -443,7 +475,7 @@ function Login({ o, platform, initial, onLogin }: any) {
               <Field
                 name="slug"
                 label="Company site address"
-                placeholder="abc-holdings"
+                placeholder="your-company"
                 defaultValue={details?.slug}
               />
             )}
@@ -466,8 +498,10 @@ function Login({ o, platform, initial, onLogin }: any) {
       {!pending && (
         <small>
           {previewRoot
-            ? "Use a fictional address ending in .invalid. Your test code will appear here."
-            : "Local development only. Request a code to see your PowerShell command. No email will be sent."}
+            ? platform
+              ? "Use your InTalent operator address. Codes go to the verified test inbox."
+              : "Enter the email used to register your company or join its team."
+            : "Test accounts only. Request a code for sign-in instructions."}
         </small>
       )}
     </main>
@@ -488,7 +522,125 @@ const steps = [
   "Test submission",
   "Publication",
 ];
+function FormChooser({ me, base, saveDraft, reload, dirty, disabled }: any) {
+  const [adding, show] = useState(false);
+  const [name, setName] = useState("");
+  const [slug, setSlug] = useState("");
+  const [custom, customise] = useState(false);
+  const job = useJob();
+  const busy = disabled || job.busy;
+  const switchTo = async (form: string) => {
+    if (dirty) await saveDraft();
+    await reload(form);
+  };
+  return (
+    <section className="card stack form-manager">
+      <div className="form-picker">
+        <Field
+          label="Reporting form"
+          optional
+          value={me.form}
+          disabled={busy}
+          onChange={(e: any) => {
+            const key = e.target.value;
+            void job.run(() => switchTo(key));
+          }}
+          options={me.forms.map((f: any) => ({
+            id: f.slug,
+            name:
+              f.name +
+              " · " +
+              (f.version ? "Published" : "Draft") +
+              (f.slug ? " / " + f.slug : ""),
+          }))}
+        />
+        <button
+          type="button"
+          className="outline"
+          disabled={busy}
+          aria-expanded={adding}
+          onClick={() => show(!adding)}
+        >
+          {adding ? "Cancel" : "New form"}
+        </button>
+      </div>
+      {adding && (
+        <form
+          className="stack"
+          onSubmit={(e) => {
+            const data = fd(e);
+            void job.run(async () => {
+              if (dirty) await saveDraft();
+              const created = await api("manage", {
+                action: "create-form",
+                name,
+                slug,
+                form: me.form,
+                copy: data.copy === "on",
+              });
+              await reload(created.form);
+            });
+          }}
+        >
+          <div className="pair">
+            <Field
+              name="name"
+              label="Form name"
+              maxLength={100}
+              value={name}
+              placeholder="Workplace safety"
+              onChange={(e: any) => {
+                setName(e.target.value);
+                if (!custom)
+                  setSlug(
+                    e.target.value
+                      .toLowerCase()
+                      .replace(/[^a-z0-9]+/g, "-")
+                      .slice(0, 59)
+                      .replace(/^-|-$/g, ""),
+                  );
+              }}
+            />
+            <Field
+              name="slug"
+              label="Link address"
+              minLength={3}
+              maxLength={59}
+              pattern="[a-z0-9][a-z0-9\-]{1,57}[a-z0-9]"
+              placeholder="workplace-safety"
+              value={slug}
+              onChange={(e: any) => {
+                customise(true);
+                setSlug(e.target.value.toLowerCase());
+              }}
+            />
+          </div>
+          <small>
+            Use 3–59 lowercase letters, numbers or hyphens. This address stays
+            the same after publication.
+          </small>
+          <small className="form-address">
+            {base}/form/{slug || "your-form"}
+          </small>
+          <Check name="copy">
+            Copy the current form’s questions and settings
+          </Check>
+          <p>
+            Each form has its own draft, test and published link. Your company
+            team handles reports across all forms.
+          </p>
+          <div>
+            <Submit busy={busy}>Create form</Submit>
+          </div>
+        </form>
+      )}
+      {job.feedback}
+    </section>
+  );
+}
 function Setup({ me, reload, openTeam, o }: any) {
+  const base = o.portal + "/" + me.site;
+  const publicLink = base + (me.form ? "/form/" + me.form : "");
   const [sample, selectCategory] = useState("");
   const [previewMode, setPreviewMode] = useState("Anonymous");
   const w = me.workspace,
@@ -553,7 +705,12 @@ function Setup({ me, reload, openTeam, o }: any) {
         ),
         { status: 400 },
       );
-    await api("manage", { action: "save", draft: clean, step: next });
+    await api("manage", {
+      action: "save",
+      form: me.form,
+      draft: clean,
+      step: next,
+    });
     set(clean);
     to(next);
     await reload();
@@ -594,6 +751,14 @@ function Setup({ me, reload, openTeam, o }: any) {
     (status.intake === "Verified" || status.independent === "Verified");
   return (
     <>
+      <FormChooser
+        me={me}
+        base={base}
+        reload={reload}
+        saveDraft={() => save(step)}
+        dirty={JSON.stringify(w.draft) !== JSON.stringify(draft)}
+        disabled={j.busy}
+      />
       <div className="card">
         <div className="flow">
           <span className="tag">
@@ -602,7 +767,7 @@ function Setup({ me, reload, openTeam, o }: any) {
           {!!w.version && (
             <a
               className="link"
-              href={o.portal + "/" + me.site}
+              href={publicLink}
               rel="noreferrer"
               target="_blank"
             >
@@ -626,10 +791,11 @@ function Setup({ me, reload, openTeam, o }: any) {
           <>
             <h2>{w.name}</h2>
             <p>
-              {w.country} · {w.size} employees · {w.plan}
+              {w.country} · {w.size} employees
+              {subscriptionsEnabled ? " · " + w.plan : ""}
             </p>
             <p>
-              {o.portal}/{me.site}
+              <span className="form-address">{publicLink}</span>
             </p>
           </>
         )}
@@ -908,6 +1074,7 @@ function Setup({ me, reload, openTeam, o }: any) {
                 await save(12);
                 await api("test", {
                   ...d,
+                  form: me.form,
                   answers: selectedAnswers(d),
                   secret: keygen(),
                   mode: "Anonymous",
@@ -936,13 +1103,11 @@ function Setup({ me, reload, openTeam, o }: any) {
             disabled={j.busy || !status.ready}
             className="publish-action"
             onClick={() =>
-              confirm(
-                "Publish the tested configuration to the local reporting site?",
-              ) &&
+              confirm("Publish this tested form at its reporting link?") &&
               j.run(async () => {
-                await api("manage", { action: "publish" });
+                await api("manage", { action: "publish", form: me.form });
                 await reload();
-              }, "Published locally.")
+              }, "Form published.")
             }
           >
             Publish website
@@ -979,13 +1144,13 @@ function Setup({ me, reload, openTeam, o }: any) {
   );
 }
 export function Integration({ me, id, title }: any) {
-  const d = useData("qr", { id }),
+  const d = useData("qr", { id, form: id ? undefined : me.form }),
     j = useJob();
   if (!d.data) return d.state;
   const { url, image } = d.data;
   return (
     <div className="card">
-      <h2>{title || me.company}</h2>
+      <h2>{title || me.workspace?.formName || me.company}</h2>
       <p>
         {title
           ? "Share this anonymous questionnaire with the group."

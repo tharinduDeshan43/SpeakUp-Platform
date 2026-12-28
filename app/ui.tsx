@@ -7,7 +7,7 @@ export type Origins = {
   portal: string;
   platform: string;
 };
-// Only the dedicated password-protected preview bundle defines this flag.
+// Only the dedicated Virtualmin test bundle defines this flag.
 declare const __SPEAK_TEST_ROOT__: string;
 export const previewRoot =
   typeof __SPEAK_TEST_ROOT__ === "string" ? __SPEAK_TEST_ROOT__ : "";
@@ -29,14 +29,6 @@ export async function api(op: string, b: any = {}) {
     cache: "no-store",
     referrerPolicy: "no-referrer",
   });
-  if (
-    previewRoot &&
-    r.status === 401 &&
-    r.headers.get("X-Preview-Locked") === "1"
-  ) {
-    window.location.reload();
-    throw new Error("Test access expired.");
-  }
   const d = await r.json();
   if (r.status === 401 && op !== "me" && op !== "login" && op !== "mail")
     window.location.replace(here("/"));
@@ -98,13 +90,13 @@ export function useJob() {
     ),
   };
 }
-export function useData(op: string, b: any = {}) {
+export function useData(op: string, b: any = {}, enabled = true) {
   const [data, set] = useState<any>(null);
   const job = useJob();
   const reload = async () => set(await api(op, b));
   useEffect(() => {
-    void job.run(reload);
-  }, [op, JSON.stringify(b)]);
+    if (enabled) void job.run(reload);
+  }, [op, JSON.stringify(b), enabled]);
   return {
     data,
     reload,

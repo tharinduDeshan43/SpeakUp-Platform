@@ -88,6 +88,12 @@ check(
   ["file", "mailpit"].includes(e.MAIL_SINK) && port(e.MAILPIT_PORT),
   "Local OTP and notice sink",
 );
+console.log(
+  "ABC Holdings Resend test inbox settings:",
+  existsSync(".local/resend-test.json")
+    ? "present (delivery not tested)"
+    : "off",
+);
 if (e.MAIL_SINK === "mailpit" && port(e.MAILPIT_PORT))
   check(
     await probe({ host: "127.0.0.1", port: +e.MAILPIT_PORT }, "", /^220[ -]/),

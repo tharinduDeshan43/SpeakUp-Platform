@@ -40,7 +40,57 @@ export const languages = Object.entries(translations).map(([id, s]) => ({
   name: s.split("|")[0],
 }));
 export function Portal({ path }: { path: string[] }) {
+  if (!path.length)
+    return (
+      <main className="narrow stack">
+        <form
+          className="card stack"
+          onSubmit={(e) => {
+            const { company, form } = fd(e);
+            const key = /^[a-z0-9][a-z0-9-]{1,57}[a-z0-9]$/;
+            if (!key.test(company) || (form && !key.test(form))) return;
+            window.location.assign(
+              here("/" + company + (form ? "/form/" + form : "")),
+            );
+          }}
+        >
+          <h1>Report a concern</h1>
+          <p>
+            Use the link or QR code your company provided, or enter its
+            reporting address below. You don’t need a staff account.
+          </p>
+          <Field
+            name="company"
+            label="Company site address"
+            pattern="[a-z0-9][a-z0-9\-]{1,57}[a-z0-9]"
+            placeholder="your-company"
+            autoCapitalize="none"
+            autoComplete="off"
+          />
+          <Field
+            name="form"
+            label="Form address (optional)"
+            optional
+            pattern="[a-z0-9][a-z0-9\-]{1,57}[a-z0-9]"
+            placeholder="Leave blank for the main form"
+            autoCapitalize="none"
+            autoComplete="off"
+          />
+          <small>
+            Use lowercase letters, numbers and hyphens. For a follow-up, open
+            the same form you used to submit the report.
+          </small>
+          <div>
+            <button type="submit">
+              Open reporting form <ArrowRight size={17} />
+            </button>
+          </div>
+        </form>
+      </main>
+    );
   const [slug, action, id] = path;
+  if (slug && action === "form" && id && path.length === 3)
+    return <Site slug={slug} form={id} />;
   if (!slug || (action && (action !== "feedback" || !id || path.length !== 3)))
     return (
       <main className="narrow card">
@@ -50,8 +100,8 @@ export function Portal({ path }: { path: string[] }) {
     );
   return id ? <Questionnaire slug={slug} id={id} /> : <Site slug={slug} />;
 }
-function Site({ slug }: { slug: string }) {
-  const { data, state } = useData("site", { slug });
+function Site({ slug, form = "" }: { slug: string; form?: string }) {
+  const { data, state } = useData("site", { slug, form });
   const [lang, setLang] = useState(""),
     [page, go] = useState("home"),
     [mode, choose] = useState("Anonymous"),
@@ -89,9 +139,9 @@ function Site({ slug }: { slug: string }) {
       </main>
     );
   const mail = async (payload: any) =>
-    api("mail", { slug, ...credentials, ...payload });
+    api("mail", { slug, ...credentials, ...payload, form });
   const close = () => {
-    window.location.replace(here("/" + slug));
+    window.location.replace(here("/" + slug + (form ? "/form/" + form : "")));
   };
   const follow = () =>
     j.run(async () => {
@@ -311,13 +361,15 @@ function Site({ slug }: { slug: string }) {
                 disabled={j.busy}
                 onClick={() =>
                   j.run(async () => {
-                    const r = await api("report", { ...body, slug }).catch(
-                      async (err) => {
-                        if (err.status) throw err;
-                        // A response can be lost after commit. Reuse the exact same key.
-                        return api("report", { ...body, slug });
-                      },
-                    );
+                    const r = await api("report", {
+                      ...body,
+                      slug,
+                      form,
+                    }).catch(async (err) => {
+                      if (err.status) throw err;
+                      // A response can be lost after commit. Reuse the exact same key.
+                      return api("report", { ...body, slug, form });
+                    });
                     save({ ref: r.ref, secret: body.secret });
                     setBody({});
                     go("receipt");
