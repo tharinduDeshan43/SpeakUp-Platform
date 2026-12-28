@@ -31,10 +31,11 @@ jobs:
       - run: npm ci --ignore-scripts
       - name: Check scripts and test gateway
         run: |
-          for file in scripts/*.sh scripts/domain/*.sh; do bash -n "$file"; done
+          for file in scripts/*.sh scripts/domain/*.sh scripts/ci/*.sh; do bash -n "$file"; done
           for file in scripts/domain/*.php; do php -l "$file"; done
-          node --check scripts/ci-health.mjs
-          bash scripts/ci-smoke.sh
+          node --check scripts/ci/health.mjs
+          node --test scripts/ci/cleanup.test.mjs
+          bash scripts/ci/smoke.sh
       - name: Start isolated PostgreSQL
         run: |
           node scripts/env.mjs
@@ -85,4 +86,4 @@ jobs:
           VM_TEST_DOMAIN: ${{ secrets.VM_TEST_DOMAIN }}
           VM_TEST_KNOWN_HOSTS: ${{ secrets.VM_TEST_KNOWN_HOSTS }}
           VM_TEST_SSH_KEY: ${{ secrets.VM_TEST_SSH_KEY }}
-        run: bash scripts/ci-publish.sh
+        run: bash scripts/ci/publish.sh

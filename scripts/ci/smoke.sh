@@ -35,7 +35,7 @@ fi
 STUB
 cat >"$HOME/bin/node" <<'STUB'
 #!/usr/bin/env bash
-if [[ "$1" == scripts/ci-health.mjs && "$BREAK_HEALTH" == yes ]]; then exit 17; fi
+if [[ "$1" == scripts/ci/health.mjs && "$BREAK_HEALTH" == yes ]]; then exit 17; fi
 exit 0
 STUB
 cat >"$HOME/bin/curl" <<'STUB'

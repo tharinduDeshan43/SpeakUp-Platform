@@ -140,7 +140,13 @@ fi
 if [[ -n ${CI_RELEASE_SHA:-} ]]; then
   echo "Stage: health"
   node --env-file="$root/.env" scripts/virtualmin-probe.mjs --otp --require-active
-  node scripts/ci-health.mjs "$domain" "$CI_RELEASE_SHA"
+  node scripts/ci/health.mjs "$domain" "$CI_RELEASE_SHA"
 fi
 trap - EXIT HUP INT TERM
 echo 'Direct entry and signed-out staff checks passed.'
+# One-time maintenance only when upgrading from the first automated release.
+# The app is already healthy. Maintenance errors must not undo activation.
+if [[ -n ${CI_RELEASE_SHA:-} && -f "$previous/.revision" ]] &&
+   grep -Fxq 'be7d0cbc530bd721ea10f971002593f686e63696' "$previous/.revision"; then
+  node scripts/ci/cleanup.mjs "$previous"
+fi

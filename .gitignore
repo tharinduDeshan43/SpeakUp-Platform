@@ -10,7 +10,12 @@ playwright-report/
 coverage/
 *.log
 *.tsbuildinfo
-tmp/pdfs/
+tmp/
+output/
+*.zip
+*.tgz
+.DS_Store
+Thumbs.db
 *.pem
 *.p12
 *.key

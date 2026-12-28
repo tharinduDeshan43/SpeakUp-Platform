@@ -11,3 +11,12 @@ tmp
 output
 *.pem
 *.key
+*.p12
+*.ppk
+*.zip
+*.tar.gz
+*.tgz
+coverage
+docs
+*.cmd
+.github

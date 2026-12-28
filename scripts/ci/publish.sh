@@ -36,5 +36,5 @@ if ! ssh -nT -F /dev/null -p "$VM_TEST_PORT" -o BatchMode=yes -o ConnectTimeout=
 fi
 grep -Eq "^(Active and healthy|Already active) $GITHUB_SHA$" "$dir/output"
 echo "Test server confirmed release. Checking the public HTTPS route."
-node scripts/ci-health.mjs "$VM_TEST_DOMAIN" "$GITHUB_SHA"
+node scripts/ci/health.mjs "$VM_TEST_DOMAIN" "$GITHUB_SHA"
 printf '### Virtualmin test release\n\nVerified commit \x60%s\x60 over HTTPS. Company OTP remains enabled.\n' "$GITHUB_SHA" >> "$GITHUB_STEP_SUMMARY"
