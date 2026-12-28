@@ -155,7 +155,11 @@ it("limits external routing to the two demo aliases and sends only a generic ide
       to: [config.to],
       subject: "SpeakUp test workspace update",
       text: "Sign in to the test workspace to review activity.",
+      html: expect.stringContaining(
+        "Sign in to the test workspace to review activity.",
+      ),
     });
+    expect(JSON.parse(String(req.body)).html).not.toContain("href=");
   }
 });
 
@@ -208,6 +212,10 @@ it("requires the verified email channel for both hosted surfaces, including non-
       site === "platform" ? "InTalent operations" : "company workspace",
     );
     const code = msg.text.match(/\d{8}/)[0];
+    expect(msg.html).toContain(code);
+    expect(msg.html).toContain(
+      site === "platform" ? "InTalent operations" : "company workspace",
+    );
     setting.mockReturnValue(undefined);
     await expect(login(site, address, code)).rejects.toMatchObject({
       status: 503,

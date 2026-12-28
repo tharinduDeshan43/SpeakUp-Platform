@@ -52,6 +52,11 @@ it("sends only a synthetic sign-in code and generic notice through a loopback SM
     await mail.signIn("owner@synthetic.invalid", "sample-site", "12457860");
     await mail.update("intake@synthetic.invalid");
     expect(captured).toHaveLength(2);
+    for (const raw of captured) {
+      expect(raw).toContain("multipart/alternative");
+      expect(raw).toContain("Content-Type: text/plain");
+      expect(raw).toContain("Content-Type: text/html");
+    }
     expect(captured[0]).toContain("12457860");
     expect(captured[0]).toContain("sample-site");
     expect(captured[1]).toContain("Workspace update");

@@ -95,7 +95,7 @@ it("delivers company codes via Gmail TLS while preserving the operator channel",
     enabledAt: Date.now(),
   });
   mode.mockReturnValue(sender);
-  const sendMail = vi.fn(async (_mail: { text: string }) => ({
+  const sendMail = vi.fn(async (_mail: { text: string; html: string }) => ({
     accepted: [owner],
   }));
   const close = vi.fn();
@@ -127,9 +127,13 @@ it("delivers company codes via Gmail TLS while preserving the operator channel",
     to: owner,
     subject: "SpeakUp sign-in code",
   });
-  for (const value of [config.to, sender.pass, slug, data.name])
+  for (const value of [config.to, sender.pass, slug, data.name]) {
     expect(msg.text).not.toContain(value);
+    expect(msg.html).not.toContain(value);
+  }
   const code = msg.text.match(/\b\d{8}\b/)![0];
+  expect(msg.html).toContain(code);
+  expect(msg.html).not.toContain("href=");
   expect(await sign(owner, code)).toBeTruthy();
   await expect(sign(owner, code)).rejects.toMatchObject({ status: 401 });
   expect(existsSync(".local/mail/" + mac(slug + ":" + owner) + ".txt")).toBe(
@@ -191,6 +195,7 @@ it("routes each company account to its own inbox and keeps sign-in codes single-
     false,
   );
   const code = digits();
+  expect(message().html).toContain(code);
   const cookie = await sign(owner, code);
   await expect(sign(owner, code)).rejects.toMatchObject({ status: 401 });
   const invite = (email: string, role = "Intake") =>
@@ -240,7 +245,8 @@ it("queues opt-in invitations, checks live access and sends generic case updates
       enabledAt: Date.now(),
     }),
   );
-  const sent: { to: string; text: string; subject: string }[] = [];
+  const sent: { to: string; text: string; subject: string; html: string }[] =
+    [];
   const sendMail = vi.fn(async (mail: (typeof sent)[number]) => {
     sent.push(mail);
     return { accepted: [mail.to] };
@@ -294,12 +300,14 @@ it("queues opt-in invitations, checks live access and sends generic case updates
   await dispatch(tenant, invitation!.id);
   expect(sent).toHaveLength(2);
   expect(sent[1].to).toBe(first);
-  expect(sent[1].text).toContain(
-    "https://preview.example.invalid/speakup-test/company",
-  );
-  expect(sent[1].text).toContain(slug);
-  expect(sent[1].text).not.toContain(data.name);
-  expect(sent[1].text).not.toContain(owner);
+  const url = "https://preview.example.invalid/speakup-test/company";
+  for (const body of [sent[1].text, sent[1].html]) {
+    expect(body).toContain(url);
+    expect(body).toContain(slug);
+    expect(body).not.toContain(data.name);
+    expect(body).not.toContain(owner);
+  }
+  expect(sent[1].html).toContain(`href="${url}"`);
   expect((await admin("me")).invitationStatus[id]).toBe(
     "Accepted by mail server",
   );
@@ -337,8 +345,12 @@ it("queues opt-in invitations, checks live access and sends generic case updates
   expect(sent[3]).toMatchObject({
     to: first,
     subject: "Workspace update",
-    text: "Sign in to your workspace to review activity.",
+    text: expect.stringContaining(
+      "Sign in to your workspace to review activity.",
+    ),
+    html: expect.stringContaining(`href="${url}"`),
   });
+  expect(sent[3].text).toContain(url);
   for (const sensitive of [
     ref,
     slug,

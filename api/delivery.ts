@@ -1,6 +1,12 @@
 import nodemailer from "nodemailer";
 import { gmailSettings, otpSender, type GmailSettings } from "./resend-test";
 import { check, email, env, slug } from "./base";
+import {
+  codeEmail,
+  invitationEmail,
+  updateEmail,
+  type Email,
+} from "./email-templates";
 import { z } from "zod";
 import { mkdir, writeFile } from "node:fs/promises";
 import { randomUUID } from "node:crypto";
@@ -12,13 +18,12 @@ type Transport = Pick<
 // Keep the email interface narrow. It accepts no case content, references or reporter data.
 export function messages(transport: Transport, sender: string) {
   const from = email.parse(sender);
-  async function deliver(to: string, subject: string, text: string) {
+  async function deliver(to: string, message: Email) {
     const address = email.parse(to);
     const result = await transport.sendMail({
       from,
       to: address,
-      subject,
-      text,
+      ...message,
       disableUrlAccess: true,
       disableFileAccess: true,
     });
@@ -31,37 +36,14 @@ export function messages(transport: Transport, sender: string) {
   }
   return {
     signIn(to: string, site: string, code: string) {
-      const digits = z
-        .string()
-        .regex(/^\d{8}$/)
-        .parse(code);
-      return deliver(
-        to,
-        "SpeakUp sign-in code",
-        "Use " +
-          digits +
-          " to sign in to " +
-          (site === "speakup" ? "SpeakUp" : slug.parse(site)) +
-          " within ten minutes. Do not share this code. Ignore this email if you did not request it.",
-      );
+      const localSite = site === "speakup" ? undefined : slug.parse(site);
+      return deliver(to, codeEmail(code, "member", localSite));
     },
     invite(to: string, site: string, url: string) {
-      return deliver(
-        to,
-        "SpeakUp team invitation",
-        "You have been invited to a SpeakUp test workspace.\n\nOpen " +
-          url +
-          "\nEnter the company site " +
-          slug.parse(site) +
-          " and this email address. Choose Request code, then sign in with the code sent to you.\n\nIf you did not expect this invitation, ignore it. Never share your code.",
-      );
+      return deliver(to, invitationEmail(slug.parse(site), url));
     },
-    update(to: string) {
-      return deliver(
-        to,
-        "Workspace update",
-        "Sign in to your workspace to review activity.",
-      );
+    update(to: string, url?: string) {
+      return deliver(to, updateEmail("workspace", url));
     },
   };
 }
@@ -100,8 +82,7 @@ export async function captureNotice(address: string) {
     folder + "/" + randomUUID() + ".json",
     JSON.stringify({
       to,
-      subject: "Workspace update",
-      text: "Sign in to your workspace to review activity.",
+      ...updateEmail("workspace"),
     }),
     { flag: "wx", mode: 0o600 },
   );
@@ -147,13 +128,9 @@ export async function workspaceEmail(to: string, invitationSite?: string) {
   const transport = gmailTransport(sender);
   try {
     const mail = messages(transport, sender.from);
-    if (invitationSite)
-      await mail.invite(
-        to,
-        invitationSite,
-        "https://" + host + "/speakup-test/company",
-      );
-    else await mail.update(to);
+    const url = "https://" + host + "/speakup-test/company";
+    if (invitationSite) await mail.invite(to, invitationSite, url);
+    else await mail.update(to, url);
   } finally {
     transport.close();
   }

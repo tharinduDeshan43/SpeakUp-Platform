@@ -1,6 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { lstatSync, readFileSync } from "node:fs";
 import { z } from "zod";
+import { codeEmail, updateEmail, type Email } from "./email-templates";
 
 // One confirmed tester controls the fictional accounts. Neither the recipient
 // nor the sender is ever taken from a browser request.
@@ -122,7 +123,7 @@ export function isDemoMailbox(site: string, address: string) {
 }
 
 function resend(from: string, to: string, key: string, request: typeof fetch) {
-  async function send(subject: string, text: string, id: string) {
+  async function send(message: Email, id: string) {
     let response: Response;
     try {
       response = await request("https://api.resend.com/emails", {
@@ -138,8 +139,7 @@ function resend(from: string, to: string, key: string, request: typeof fetch) {
         body: JSON.stringify({
           from,
           to: [to],
-          subject,
-          text,
+          ...message,
         }),
       });
     } catch {
@@ -158,12 +158,6 @@ function resend(from: string, to: string, key: string, request: typeof fetch) {
   }
   return send;
 }
-const digits = (s: string) =>
-  z
-    .string()
-    .regex(/^\d{8}$/)
-    .parse(s);
-
 // The server selects the sender and the account lookup supplies the destination.
 // This path has no fallback to the shared test inbox or local mail.
 export function memberMailer(
@@ -187,13 +181,7 @@ export function memberMailer(
         to,
         key,
         request,
-      )(
-        "SpeakUp sign-in code",
-        "Your SpeakUp sign-in code is " +
-          digits(code) +
-          ". It expires in 10 minutes. Do not share this code. If you did not request it, ignore this email.",
-        randomUUID(),
-      );
+      )(codeEmail(code, "member"), randomUUID());
     },
   };
 }
@@ -209,32 +197,16 @@ export function testMailer(config: Config, request: typeof fetch = fetch) {
   );
   return {
     confirm(code: string) {
-      return send(
-        "SpeakUp test inbox verification",
-        "Enter " +
-          digits(code) +
-          " in the SpeakUp setup window within 10 minutes. Do not share this code.",
-        randomUUID(),
-      );
+      return send(codeEmail(code, "setup"), randomUUID());
     },
     signIn(code: string, platform = false) {
       return send(
-        "SpeakUp test sign-in code",
-        "Use " +
-          digits(code) +
-          (platform
-            ? " to sign in to InTalent operations"
-            : " to sign in to your test company workspace") +
-          " within 10 minutes. Do not share this code.",
+        codeEmail(code, platform ? "platform" : "test-company"),
         randomUUID(),
       );
     },
     notice(noticeId: string) {
-      return send(
-        "SpeakUp test workspace update",
-        "Sign in to the test workspace to review activity.",
-        "notice-" + z.uuid().parse(noticeId),
-      );
+      return send(updateEmail("test"), "notice-" + z.uuid().parse(noticeId));
     },
   };
 }
