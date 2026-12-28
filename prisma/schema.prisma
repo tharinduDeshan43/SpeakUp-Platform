@@ -71,6 +71,7 @@ model Member {
   identity Boolean @default(false)
   reserve Boolean @default(false)
   reserveSince DateTime?
+  aliases String @default("")
   verified Boolean @default(false)
   active Boolean @default(true)
   expiry DateTime?
@@ -168,6 +169,7 @@ model Event {
   @@index([tenant,ref,seq])
 }
 model Notice {
+  emailRequested Boolean @default(false)
   tenant String
   id String @default(uuid())
   userId String

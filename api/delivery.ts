@@ -1,5 +1,5 @@
 import nodemailer from "nodemailer";
-import { gmailSettings, type GmailSettings } from "./resend-test";
+import { gmailSettings, otpSender, type GmailSettings } from "./resend-test";
 import { check, email, env, slug } from "./base";
 import { z } from "zod";
 import { mkdir, writeFile } from "node:fs/promises";
@@ -43,6 +43,17 @@ export function messages(transport: Transport, sender: string) {
           " to sign in to " +
           (site === "speakup" ? "SpeakUp" : slug.parse(site)) +
           " within ten minutes. Do not share this code. Ignore this email if you did not request it.",
+      );
+    },
+    invite(to: string, site: string, url: string) {
+      return deliver(
+        to,
+        "SpeakUp team invitation",
+        "You have been invited to a SpeakUp test workspace.\n\nOpen " +
+          url +
+          "\nEnter the company site " +
+          slug.parse(site) +
+          " and this email address. Choose Request code, then sign in with the code sent to you.\n\nIf you did not expect this invitation, ignore it. Never share your code.",
       );
     },
     update(to: string) {
@@ -119,6 +130,34 @@ export function gmailTransport(input: GmailSettings) {
   });
 }
 
+// Only the host configuration supplies the origin. The recipient comes from live membership.
+export async function workspaceEmail(to: string, invitationSite?: string) {
+  const sender = otpSender(),
+    host = env.TEST_PREVIEW_HOST;
+  check(
+    env.PRIVATE_TEST_SOCKETS === "true" &&
+      host &&
+      /^[a-z0-9][a-z0-9.-]*\.[a-z]+$/.test(host) &&
+      sender &&
+      "provider" in sender &&
+      !email.parse(to).endsWith(".invalid"),
+    "Delivery unavailable.",
+    503,
+  );
+  const transport = gmailTransport(sender);
+  try {
+    const mail = messages(transport, sender.from);
+    if (invitationSite)
+      await mail.invite(
+        to,
+        invitationSite,
+        "https://" + host + "/speakup-test/company",
+      );
+    else await mail.update(to);
+  } finally {
+    transport.close();
+  }
+}
 export function gmailChannel(sender: GmailSettings) {
   return {
     delivery: "email" as const,

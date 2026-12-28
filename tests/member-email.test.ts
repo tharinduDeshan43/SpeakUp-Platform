@@ -4,6 +4,8 @@ import { existsSync } from "node:fs";
 import { db, mac, scope } from "../api/base";
 import * as provider from "../api/resend-test";
 import nodemailer from "nodemailer";
+import { dispatch } from "../api/outbox";
+import { token, defaults } from "../api/base";
 import { service } from "../api/service";
 
 afterEach(() => {
@@ -226,6 +228,127 @@ it("routes each company account to its own inbox and keeps sign-in codes single-
   );
   expect(await request(owner)).toEqual(receipt);
   expect(post).toHaveBeenCalledTimes(4);
+});
+it("queues opt-in invitations, checks live access and sends generic case updates without disclosing reports", async () => {
+  const { owner, data, mode, request, sign, slug } = fixture();
+  vi.stubEnv("TEST_PREVIEW_HOST", "preview.example.invalid");
+  mode.mockReturnValue(
+    provider.gmailSettings.parse({
+      provider: "gmail",
+      from: "fixture" + "@" + "gmail.com",
+      pass: randomUUID().replaceAll("-", "").slice(0, 16),
+      enabledAt: Date.now(),
+    }),
+  );
+  const sent: { to: string; text: string; subject: string }[] = [];
+  const sendMail = vi.fn(async (mail: (typeof sent)[number]) => {
+    sent.push(mail);
+    return { accepted: [mail.to] };
+  });
+  vi.spyOn(nodemailer, "createTransport").mockReturnValue({
+    sendMail,
+    close: vi.fn(),
+  } as unknown as ReturnType<typeof nodemailer.createTransport>);
+  const signIn = async (email: string) => {
+    await request(email);
+    return sign(email, sent.at(-1)!.text.match(/\b\d{8}\b/)![0]);
+  };
+  await service("staff", "register", data);
+  const cookie = await signIn(owner);
+  const tenant = cookie.split(".")[0];
+  const admin = (op: string, b: any = {}) => service("staff", op, b, cookie);
+  const invite = async (email: string, emailInvite: boolean) => {
+    await admin("manage", {
+      action: "invite",
+      role: "Intake",
+      name: "Private officer",
+      email,
+      emailInvite,
+    });
+    return (await admin("me")).members.find((m: any) => m.email === email)
+      .id as string;
+  };
+  const first = randomUUID() + "@example.com";
+  const id = await invite(first, true);
+  const job = async (userId: string) =>
+    scope(tenant, (tx) =>
+      tx.notice.findFirst({ where: { tenant, userId, ref: null } }),
+    );
+  const invitation = await job(id);
+  expect(invitation?.emailRequested).toBe(true);
+  expect((await admin("me")).invitationStatus[id]).toBe("Queued");
+  await expect(
+    admin("manage", { action: "resend-invite", id }),
+  ).rejects.toMatchObject({ status: 409 });
+  expect(sent).toHaveLength(1);
+  sendMail.mockRejectedValueOnce(Error("Synthetic unavailable"));
+  await dispatch(tenant, invitation!.id);
+  expect((await admin("me")).invitationStatus[id]).toBe("Retrying");
+  await scope(tenant, (tx) =>
+    tx.notice.updateMany({
+      where: { tenant, userId: id },
+      data: { retry: new Date(0) },
+    }),
+  );
+  await dispatch(tenant, invitation!.id);
+  await dispatch(tenant, invitation!.id);
+  expect(sent).toHaveLength(2);
+  expect(sent[1].to).toBe(first);
+  expect(sent[1].text).toContain(
+    "https://preview.example.invalid/speakup-test/company",
+  );
+  expect(sent[1].text).toContain(slug);
+  expect(sent[1].text).not.toContain(data.name);
+  expect(sent[1].text).not.toContain(owner);
+  expect((await admin("me")).invitationStatus[id]).toBe(
+    "Accepted by mail server",
+  );
+  await signIn(first);
+  await expect(
+    admin("manage", { action: "resend-invite", id }),
+  ).rejects.toThrow();
+  const second = await invite(randomUUID() + "@example.org", false);
+  expect(await job(second)).toBeNull();
+  await admin("manage", { action: "resend-invite", id: second });
+  const pending = await job(second);
+  await admin("manage", { action: "revoke", id: second });
+  await dispatch(tenant, pending!.id);
+  expect(sent).toHaveLength(3);
+  await admin("manage", {
+    action: "save",
+    step: 12,
+    draft: {
+      ...defaults,
+      privacy: "Test only",
+      policy: "Fixture",
+      external: "Fixture",
+    },
+  });
+  const { ref } = await admin("test", {
+    category: "Theft",
+    secret: token(),
+    description: "Confidential synthetic text",
+    mode: "Anonymous",
+  });
+  const alert = await scope(tenant, (tx) =>
+    tx.notice.findFirstOrThrow({ where: { tenant, ref, userId: id } }),
+  );
+  await dispatch(tenant, alert.id);
+  expect(sent[3]).toMatchObject({
+    to: first,
+    subject: "Workspace update",
+    text: "Sign in to your workspace to review activity.",
+  });
+  for (const sensitive of [
+    ref,
+    slug,
+    data.name,
+    "Confidential",
+    "Theft",
+    owner,
+  ])
+    expect(JSON.stringify(sent[3])).not.toContain(sensitive);
+  expect(sent).toHaveLength(4);
 });
 it("fails closed before activation, on rotation and on rejected delivery", async () => {
   const {

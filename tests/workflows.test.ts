@@ -336,6 +336,7 @@ async function company() {
     await owner.call("manage", {
       action: "invite",
       name: name + " Fiction",
+      aliases: name === "First" ? "First Alias,Team Supervisor" : "",
       role,
       reserve,
       email: email(name),
@@ -365,6 +366,22 @@ async function company() {
     tenant: owner.tenant,
   };
 }
+it("routes a disclosed alias conflict away from intake and blocks later access", async () => {
+  const { post, intake, board, report } = await company();
+  const { ref } = await post("report", {
+    ...report,
+    secret: token(),
+    involved: "The team-supervisor",
+  });
+  await expect(
+    intake.call("case", { ref, action: "detail" }),
+  ).rejects.toThrow();
+  const detail = await board.call("case", { ref, action: "detail" });
+  expect(detail.independent).toBe(true);
+  await expect(
+    board.call("case", { ref, action: "Assign", id: intake.id }),
+  ).rejects.toThrow();
+});
 it("keeps quarantined cases sealed until two preverified unconflicted reserves accept", async () => {
   const { post, owner, invite, board, intake, report } = await company();
   const one = await invite("North", "Independent", true);
@@ -377,6 +394,12 @@ it("keeps quarantined cases sealed until two preverified unconflicted reserves a
     involved: "First Fiction and Board Fiction and East Fiction",
   });
   const late = await invite("West", "Independent", true);
+  const alerts = await scope(owner.tenant, (tx) =>
+    tx.notice.findMany({
+      where: { tenant: owner.tenant, ref, kind: "Reserve review available" },
+    }),
+  );
+  expect(alerts.map((n) => n.userId).sort()).toEqual([one.id, two.id].sort());
   for (const user of [one, two, three, owner, intake, board, late]) {
     const view = await user.call("me");
     expect(JSON.stringify(view)).not.toContain(ref);
@@ -440,6 +463,24 @@ it("tracks actions through late review, two-person hold release, final feedback 
   await move("Decision Review");
   await expect(move("Resolved")).rejects.toThrow();
   await act("Request review", { id: board.id });
+  await expect(move("Under Investigation")).rejects.toThrow();
+  await expect(
+    act("Transition", { stage: "Under Investigation" }, board),
+  ).rejects.toThrow();
+  await act(
+    "Transition",
+    { stage: "Under Investigation", text: "Private reason for changes" },
+    board,
+  );
+  const returned = await act("detail");
+  expect(returned.outcome).toBeNull();
+  expect(
+    returned.entries.some((e: any) => e.kind === "Changes requested"),
+  ).toBe(true);
+  expect(JSON.stringify(await post("mail", { ref, secret }))).not.toContain(
+    "Private reason for changes",
+  );
+  await move("Decision Review");
   await act("Hold");
   await act("Release hold", { text: "first reason" });
   await expect(act("Release hold", { text: "again" })).rejects.toThrow();

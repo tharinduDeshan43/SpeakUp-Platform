@@ -244,7 +244,17 @@ export async function notify(
 ) {
   await tx.notice.upsert({
     where: { tenant_key: { tenant: m.tenant, key } },
-    create: { tenant: m.tenant, userId: m.id, kind, ref, key },
+    create: {
+      tenant: m.tenant,
+      userId: m.id,
+      kind,
+      ref,
+      key,
+      emailRequested:
+        env.PRIVATE_TEST_SOCKETS === "true" &&
+        !!env.TEST_PREVIEW_HOST &&
+        !m.email.endsWith(".invalid"),
+    },
     update: {},
   });
 }

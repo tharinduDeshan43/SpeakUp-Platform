@@ -53,7 +53,7 @@ const norm = (s: string) =>
     .replace(/[^\p{L}\p{N}]+/gu, " ")
     .trim();
 export const implicated = (m: Member, text: string) =>
-  [m.name, m.email].some(
+  [m.name, m.email, ...(m.aliases || "").split(",")].some(
     (x) => norm(x) && (" " + norm(text) + " ").includes(" " + norm(x) + " "),
   );
 async function implicatedLater(tx: Tx, c: Incident, m: Member) {
@@ -126,6 +126,7 @@ async function independent(tx: Tx, tenant: string, ref: string, actor: string) {
         : {}),
     },
   });
+  if (!safe.length) await alertReserves(tx, tenant, ref);
   await audit(
     tx,
     tenant,
@@ -146,6 +147,55 @@ async function transferOpen(
   });
 }
 
+export const reserveAlert = "Reserve review available";
+export async function eligibleReserves(
+  tx: Tx,
+  c: Incident,
+  rosterMembers?: Member[],
+) {
+  if (!c.independent || !c.quarantined || c.test) return [];
+  const { tenant, ref } = c;
+  const grants = await tx.access.findMany({ where: { tenant, ref } });
+  if (grants.some((g) => !g.excluded)) return [];
+  const eligible: Member[] = [];
+  for (const u of rosterMembers || (await roster(tx, tenant))) {
+    if (
+      u.reserve &&
+      u.role === "Independent" &&
+      !u.identity &&
+      u.reserveSince &&
+      u.reserveSince < c.submitted &&
+      !grants.some((g) => g.userId === u.id) &&
+      !(await implicatedLater(tx, c, u))
+    )
+      eligible.push(u);
+  }
+  return eligible;
+}
+async function alertReserves(tx: Tx, tenant: string, ref: string) {
+  const incident = await tx.incident.findUniqueOrThrow({
+    where: byRef(tenant, ref),
+  });
+  const candidates = await eligibleReserves(tx, incident);
+  if (candidates.length < 2) {
+    await audit(
+      tx,
+      tenant,
+      "system",
+      "Insufficient eligible independent reserves",
+      ref,
+    );
+    return;
+  }
+  for (const reviewer of candidates)
+    await notify(
+      tx,
+      reviewer,
+      reserveAlert,
+      ref,
+      "reserve:" + ref + ":" + reviewer.id,
+    );
+}
 // Reserves see only a member-specific opaque ticket until two eligible
 // people consent. A change in eligibility invalidates a prior sign-off.
 export async function recovery(tx: Tx, m: Member, ticket?: string) {
@@ -174,18 +224,7 @@ export async function recovery(tx: Tx, m: Member, ticket?: string) {
     const ref = c.ref;
     const id = mac(["recover", tenant, ref, m.id].join(":"));
     if (ticket && ticket !== id) continue;
-    const grants = await tx.access.findMany({ where: { tenant, ref } });
-    if (grants.some((g) => !g.excluded)) continue;
-    const eligible: Member[] = [];
-    for (const u of reserves) {
-      if (
-        u.reserveSince &&
-        u.reserveSince < c.submitted &&
-        !grants.some((g) => g.userId === u.id) &&
-        !(await implicatedLater(tx, c, u))
-      )
-        eligible.push(u);
-    }
+    const eligible = await eligibleReserves(tx, c, reserves);
     if (eligible.length < 2 || !eligible.some((u) => u.id === m.id)) continue;
     const prior = eligible.find((u) => u.id === c.recoveryBy);
     if (!ticket) {
@@ -388,6 +427,7 @@ export async function submit(tx: Tx, tenant: string, b: unknown, test = false) {
     await tx.access.create({
       data: { tenant, ref, userId: m.id, excluded: true },
     });
+  if (!recipients.length) await alertReserves(tx, tenant, ref);
   for (const m of recipients)
     await grant(tx, m, ref, escalated ? "Independent review" : "Case received");
   await audit(
@@ -882,11 +922,25 @@ export async function handle(tx: Tx, m: Member, b: any) {
         },
       });
     }
-    if (stage === "Under Investigation" && c.stage === "Decision Review")
+    if (stage === "Under Investigation" && c.stage === "Decision Review") {
+      check(
+        senior && m.id !== c.decisionBy,
+        "A separate reviewer must request changes.",
+        409,
+      );
+      await add(tx, c, "Changes requested", b.text, m.id);
+      for (const person of allowed.filter(
+        (u) =>
+          u.id !== m.id &&
+          granted.includes(u.id) &&
+          (u.id === c.decisionBy || u.id === c.owner),
+      ))
+        await notify(tx, person, "Changes requested", ref);
       await tx.incident.update({
         where,
         data: { decisionBy: null, outcome: null },
       });
+    }
     if (stage === "Resolved") {
       check(
         c.decisionBy && c.decisionBy !== m.id,

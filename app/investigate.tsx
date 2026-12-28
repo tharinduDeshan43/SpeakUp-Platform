@@ -560,13 +560,17 @@ function CaseView({ me, refId, back }: any) {
           )
           .map((stage: string) => {
             if (stage === "Resolved" && c.decisionBy === me.id) return null;
+            const returning =
+              stage === "Under Investigation" && c.stage === "Decision Review";
+            if (returning && (!c.senior || c.decisionBy === me.id)) return null;
             if (
               openWork.length &&
               ["Decision Review", "Resolved", "Closed"].includes(stage)
             )
               return null;
-            const prompt =
-              stage === "Initial Review" && !c.acknowledged
+            const prompt = returning
+              ? "Changes required before approval (internal)"
+              : stage === "Initial Review" && !c.acknowledged
                 ? "Acknowledgement to reporter"
                 : (
                     {
@@ -603,7 +607,9 @@ function CaseView({ me, refId, back }: any) {
                   />
                 )}
                 {prompt && <Field label={prompt} name="text" area />}
-                <Submit busy={j.busy}>Move to {stage}</Submit>
+                <Submit busy={j.busy}>
+                  {returning ? "Return for changes" : "Move to " + stage}
+                </Submit>
               </form>
             );
           })}
@@ -620,7 +626,9 @@ function CaseView({ me, refId, back }: any) {
           {c.files.map((f: any) => (
             <div key={f.id}>
               <p>
-                {f.mime} · SHA-256 {f.checksum}
+                {f.mime} · {Math.ceil(f.size / 1024)} KB · {date(f.created)}
+                <br />
+                SHA-256 {f.checksum}
               </p>
               <button
                 onClick={() =>
@@ -634,11 +642,11 @@ function CaseView({ me, refId, back }: any) {
                   })
                 }
               >
-                Download
+                Download original (.bin)
               </button>
             </div>
           ))}
-          {me.enabled && (
+          {me.enabled && !c.test && (
             <Upload send={(base64) => change("upload", { base64 })} />
           )}
         </div>

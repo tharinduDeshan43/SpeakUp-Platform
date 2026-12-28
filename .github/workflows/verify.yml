@@ -48,6 +48,8 @@ jobs:
           done
           exit 1
       - run: npm run generate && npm run migrate && npm run migrate && npm run seed -- --fixtures
+      - name: Exercise ClamAV with an isolated synthetic signature
+        run: bash scripts/ci/clam.sh
       - run: npm run check:services && npm run check && npm test
       - run: npm run build && npm run build:preview
       - run: npx playwright install --with-deps chromium

@@ -14,6 +14,7 @@ import {
 type Member = {
   id: string;
   email: string;
+  aliases?: string;
   name: string;
   role: TeamRole | "Owner";
   active: boolean;
@@ -26,6 +27,8 @@ type Member = {
 type TeamProps = {
   me: {
     site: string;
+    invitationsEnabled?: boolean;
+    invitationStatus?: Record<string, string>;
     members: Member[];
     workspace: { draft: unknown; tested: boolean };
   };
@@ -93,30 +96,37 @@ export function Team({ me, initialRole, reload, onReturn }: TeamProps) {
           const values = fd(e),
             form = e.currentTarget;
           if (!role) return;
-          invite.run(async () => {
-            await api("manage", {
-              action: "invite",
-              name: values.name,
-              email: values.email,
-              role,
-              identity: !!values.identity,
-              reserve,
-              ...(role === "External" ? { expiry: values.expiry } : {}),
-            });
-            form.reset();
-            setReserve(false);
-            setOther("");
-            choose(
-              role !== "Intake" && intake === "Missing"
-                ? "Intake"
-                : (role !== "Independent" || reserve) &&
-                    independent === "Missing"
-                  ? "Independent"
-                  : "",
-            );
-            setShowHelp(true);
-            await reload();
-          }, "Member added. They need to sign in once to verify their account.");
+          invite.run(
+            async () => {
+              await api("manage", {
+                action: "invite",
+                name: values.name,
+                email: values.email,
+                aliases: values.aliases || "",
+                emailInvite: !!values.emailInvite,
+                role,
+                identity: !!values.identity,
+                reserve,
+                ...(role === "External" ? { expiry: values.expiry } : {}),
+              });
+              form.reset();
+              setReserve(false);
+              setOther("");
+              choose(
+                role !== "Intake" && intake === "Missing"
+                  ? "Intake"
+                  : (role !== "Independent" || reserve) &&
+                      independent === "Missing"
+                    ? "Independent"
+                    : "",
+              );
+              setShowHelp(true);
+              await reload();
+            },
+            values.emailInvite
+              ? "Member added. Invitation queued. They must sign in to verify their account."
+              : "Member added. They need to sign in once to verify their account.",
+          );
         }}
       >
         <div className="flow spread">
@@ -201,6 +211,17 @@ export function Team({ me, initialRole, reload, onReturn }: TeamProps) {
             <Field label="Full name" name="name" />
             <Field name="email" type="email" label="Work email" />
           </div>
+          {["Intake", "Independent", "Investigator", "External"].includes(
+            role,
+          ) && (
+            <Field
+              name="aliases"
+              optional
+              maxLength={300}
+              label="Other names for conflict checks (optional)"
+              placeholder="Up to five names, separated by commas"
+            />
+          )}
           {role === "External" && (
             <Field
               name="expiry"
@@ -231,11 +252,31 @@ export function Team({ me, initialRole, reload, onReturn }: TeamProps) {
               </Check>
             )}
         </fieldset>
+        {me.invitationsEnabled && (
+          <Check name="emailInvite" defaultChecked>
+            Send sign-in instructions to this member by email
+          </Check>
+        )}
         {invite.feedback}
         <Submit busy={busy}>Add member</Submit>
       </form>
       <div className="card">
         <h2>Authorised team</h2>
+        {me.members.filter(
+          (u) =>
+            u.role === "Independent" &&
+            u.reserve &&
+            u.active &&
+            u.verified &&
+            !u.identity,
+        ).length < 2 && (
+          <p className="note">
+            Set up two verified independent reserves before you need them. If
+            all regular officers have a conflict, a report stays sealed until
+            two eligible reserves agree to review it. New reserves cannot open
+            older reports.
+          </p>
+        )}
         <details
           className="note"
           open={showHelp}
@@ -268,6 +309,10 @@ export function Team({ me, initialRole, reload, onReturn }: TeamProps) {
               <div className="member-name">
                 <strong>{u.name}</strong>
                 <small>{u.email}</small>
+                {u.aliases && <small>Other names: {u.aliases}</small>}
+                {u.active && !u.verified && me.invitationStatus?.[u.id] && (
+                  <small>Invitation: {me.invitationStatus[u.id]}</small>
+                )}
               </div>
               <div className="flow">
                 <span>
@@ -284,6 +329,38 @@ export function Team({ me, initialRole, reload, onReturn }: TeamProps) {
                         ? "Verified"
                         : "Pending"}
                 </span>
+                {me.invitationsEnabled &&
+                  u.active &&
+                  !u.verified &&
+                  !u.email.endsWith(".invalid") &&
+                  (!u.expiry || Date.parse(u.expiry) > Date.now()) &&
+                  u.role !== "Owner" && (
+                    <button
+                      className="outline"
+                      disabled={
+                        busy ||
+                        ["Queued", "Retrying"].includes(
+                          me.invitationStatus?.[u.id] || "",
+                        )
+                      }
+                      onClick={() =>
+                        confirm(
+                          "Send sign-in instructions to " + u.email + "?",
+                        ) &&
+                        revoke.run(async () => {
+                          await api("manage", {
+                            action: "resend-invite",
+                            id: u.id,
+                          });
+                          await reload();
+                        }, "Invitation queued. Refresh to check delivery status.")
+                      }
+                    >
+                      {me.invitationStatus?.[u.id]
+                        ? "Resend invitation"
+                        : "Send invitation"}
+                    </button>
+                  )}
                 {u.active && u.role !== "Owner" && (
                   <button
                     disabled={busy}

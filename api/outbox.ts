@@ -1,5 +1,7 @@
 import { Queue, Worker } from "bullmq";
-import { captureNotice } from "./delivery";
+import { captureNotice, workspaceEmail } from "./delivery";
+import { invitationKind } from "./accounts";
+import { eligibleReserves, reserveAlert } from "./cases";
 import { isDemoMailbox, testInbox, testMailer } from "./resend-test";
 import { env, scope, serialize, live } from "./base";
 // Virtualmin needs no extra process. Compose can delegate the same durable jobs to BullMQ.
@@ -23,17 +25,51 @@ export async function dispatch(
     const recipient = await tx.member.findUnique({
       where: { tenant_id: { tenant, id: n.userId } },
     });
-    const grant =
-      n.ref &&
-      (await tx.access.findFirst({
-        where: { tenant, ref: n.ref, userId: n.userId, excluded: false },
-      }));
-    if (!recipient || !live(recipient) || !grant) {
+    const invitation =
+      n.kind === invitationKind && n.ref === null && n.emailRequested;
+    let site: string | undefined;
+    let permitted = false;
+    if (
+      recipient &&
+      recipient.active &&
+      (!recipient.expiry || recipient.expiry > new Date())
+    ) {
+      if (
+        invitation &&
+        !recipient.verified &&
+        recipient.role !== "Owner" &&
+        recipient.role !== "Platform"
+      ) {
+        const directory = await tx.directory.findUnique({
+          where: { id: tenant },
+        });
+        if (directory && directory.slug !== "platform" && !directory.demo) {
+          site = directory.slug;
+          permitted = true;
+        }
+      } else if (n.ref && live(recipient)) {
+        const incident = await tx.incident.findUnique({
+          where: { tenant_ref: { tenant, ref: n.ref } },
+        });
+        if (incident && n.kind === reserveAlert) {
+          const candidates = await eligibleReserves(tx, incident);
+          permitted =
+            candidates.length >= 2 &&
+            candidates.some((u) => u.id === recipient.id);
+        } else if (incident && !incident.quarantined) {
+          permitted = !!(await tx.access.findFirst({
+            where: { tenant, ref: n.ref, userId: n.userId, excluded: false },
+          }));
+        }
+      }
+    }
+    if (!recipient || !permitted) {
       await tx.notice.update({ where, data: { tries: 5 } });
       return;
     }
     try {
       if (send) await send(recipient.email);
+      else if (n.emailRequested) await workspaceEmail(recipient.email, site);
       else {
         const inbox =
           recipient.email === "intake@abc-holdings.invalid"
@@ -85,6 +121,7 @@ export async function pushNotices(tenant: string) {
         tries: { lt: 5 },
       },
       select: { id: true },
+      orderBy: { retry: "asc" },
       take: 100,
     }),
   );

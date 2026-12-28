@@ -304,6 +304,51 @@ export async function authorized<T>(
     return fn(tx, m, dir.slug);
   });
 }
+export const invitationKind = "Team invitation";
+export function invitationsEnabled() {
+  if (!hosted() || !process.env.TEST_PREVIEW_HOST) return false;
+  const sender = otpSender();
+  return !!sender && "provider" in sender;
+}
+async function queueInvitation(tx: Tx, member: Member) {
+  const { tenant, id: userId, email: address } = member;
+  check(
+    invitationsEnabled() && !alias(address),
+    "Email invitations are unavailable.",
+    409,
+  );
+  check(
+    member.active &&
+      !member.verified &&
+      (!member.expiry || member.expiry > new Date()),
+    "Only pending members can be invited.",
+    409,
+  );
+  await limit("team-invite:" + tenant, 20);
+  await limit("invite-address:" + address, 3);
+  const key = "invite:" + userId;
+  const old = await tx.notice.findUnique({
+    where: { tenant_key: { tenant, key } },
+  });
+  check(
+    !old ||
+      ((old.sent || old.tries >= 5) && +old.created <= Date.now() - 60000),
+    "An invitation is already queued or was just sent.",
+    409,
+  );
+  const now = new Date();
+  await tx.notice.upsert({
+    where: { tenant_key: { tenant, key } },
+    create: { tenant, userId, key, kind: invitationKind, emailRequested: true },
+    update: {
+      created: now,
+      sent: null,
+      retry: now,
+      tries: 0,
+      emailRequested: true,
+    },
+  });
+}
 export async function manage(tx: Tx, m: Member, action: string, b: any) {
   const { tenant } = m;
   check(m.role === "Owner");
@@ -319,12 +364,36 @@ export async function manage(tx: Tx, m: Member, action: string, b: any) {
     await audit(tx, tenant, m.id, "Created reporting form " + key);
     return { form: key };
   }
+  if (action === "resend-invite") {
+    const member = await tx.member.findUniqueOrThrow({
+      where: { tenant_id: { tenant, id: str().parse(b.id) } },
+    });
+    await queueInvitation(tx, member);
+    await audit(tx, tenant, m.id, "Queued team invitation " + member.id);
+    return { queued: true };
+  }
   if (action === "invite") {
     const data = z
       .object({
         email,
         name: str(),
         role: z.enum(roles),
+        aliases: z
+          .string()
+          .trim()
+          .max(300)
+          .refine(
+            (v) =>
+              !v ||
+              (v.split(",").length <= 5 &&
+                v
+                  .split(",")
+                  .every(
+                    (a) => a.trim().length >= 3 && /[\p{L}\p{N}]/u.test(a),
+                  )),
+            "Use up to five names with at least three characters each.",
+          )
+          .default(""),
         identity: z.boolean().default(false),
         reserve: z.boolean().default(false),
         expiry: z.string().optional(),
@@ -355,6 +424,7 @@ export async function manage(tx: Tx, m: Member, action: string, b: any) {
     const candidate = await tx.member.create({
       data: { ...data, tenant, expiry },
     });
+    if (b.emailInvite === true) await queueInvitation(tx, candidate);
     await audit(
       tx,
       tenant,

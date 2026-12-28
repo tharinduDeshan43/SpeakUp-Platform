@@ -27,6 +27,8 @@ import {
   authorized,
   manage,
   memberEmailEnabled,
+  invitationKind,
+  invitationsEnabled,
 } from "./accounts";
 import { handle, visible, mailbox, submit, recovery } from "./cases";
 import { campaigns, respond, ethics } from "./programs";
@@ -53,7 +55,12 @@ export async function service(
     await db.$queryRaw`SELECT 1`;
     const revision = process.env.SPEAKUP_REVISION;
     return revision && /^[a-f0-9]{40}$/.test(revision)
-      ? { healthy: true, revision }
+      ? {
+          healthy: true,
+          revision,
+          evidenceEnabled: enabled,
+          invitationsEnabled: invitationsEnabled(),
+        }
       : { healthy: true };
   }
   if (surface === "market") {
@@ -182,9 +189,11 @@ export async function service(
           ["Staff OIDC and MFA", "Inactive"],
           [
             "Default notifications",
-            localMail
-              ? "In-app and Mailpit capture"
-              : "In-app and private file capture",
+            invitationsEnabled()
+              ? "Gmail team invitations and private workspace alerts"
+              : localMail
+                ? "In-app and Mailpit capture"
+                : "In-app and private file capture",
           ],
           [
             "Background jobs",
@@ -229,8 +238,25 @@ export async function service(
         version: w.version,
         enabled,
       };
-      if (role === "Owner")
+      if (role === "Owner") {
+        const invitations = await tx.notice.findMany({
+          where: { tenant, kind: invitationKind, ref: null },
+          select: { userId: true, sent: true, tries: true, created: true },
+        });
         return {
+          invitationsEnabled: invitationsEnabled(),
+          invitationStatus: Object.fromEntries(
+            invitations.map((n) => [
+              n.userId,
+              n.sent
+                ? "Accepted by mail server"
+                : n.tries >= 5
+                  ? "Delivery failed"
+                  : n.tries
+                    ? "Retrying"
+                    : "Queued",
+            ]),
+          ),
           ...me,
           form: formKey(b.form),
           forms: [
@@ -254,9 +280,11 @@ export async function service(
               expiry: true,
               identity: true,
               reserve: true,
+              aliases: true,
             },
           }),
         };
+      }
       if (handler(m)) {
         const cases = await visible(tx, m),
           tests = await visible(tx, m, true);

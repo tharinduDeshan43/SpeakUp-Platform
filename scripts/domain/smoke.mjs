@@ -18,6 +18,7 @@ const browser = await chromium.launch({
 try {
   const page = await browser.newPage({ viewport: { width: 390, height: 844 } });
   const errors = [];
+  let uploadChecked = false;
   page.setDefaultTimeout(6000);
   page.on("pageerror", (e) => errors.push(e.message.slice(0, 90)));
   await page.route("**/*", async (r) => {
@@ -33,6 +34,21 @@ try {
         contentType: path.endsWith(".js") ? "text/javascript" : "text/css",
       });
     if (path.includes("/api/")) {
+      if (
+        path === "report/api/mail" &&
+        r.request().headers()["content-type"] === "application/json"
+      ) {
+        const json = r.request().postData() || "";
+        const body = JSON.parse(json);
+        if (
+          body.action !== "upload" ||
+          Buffer.from(body.base64, "base64").length !== 5242880 ||
+          Buffer.byteLength(json) > 7340032
+        )
+          errors.push("Upload size or action mismatch");
+        uploadChecked = true;
+        return r.fulfill({ json: { id: "synthetic" } });
+      }
       const form = new URLSearchParams(r.request().postData() || "");
       if (
         !form.has("payload") ||
@@ -56,10 +72,21 @@ try {
           },
         });
       }
+      if (op === "mail")
+        return r.fulfill({
+          json: {
+            ref: "SU-0123456789AB",
+            category: "Theft",
+            stage: "Received",
+            messages: [],
+            description: "Test only",
+          },
+        });
       if (op === "site")
         return r.fulfill({
           json: {
             name: "ABC Holdings",
+            enabled: true,
             config: {
               languages: ["en"],
               categories: ["Theft"],
@@ -130,6 +157,22 @@ try {
   await page.getByRole("button", { name: "Submit a report" }).waitFor();
   await page.goto(root + "/report/abc-holdings");
   await page.getByRole("button", { name: "Submit a report" }).waitFor();
+  await page.getByRole("button", { name: "Follow up on a report" }).click();
+  await page.getByLabel("Reference").fill("SU-0123456789AB");
+  await page.getByLabel("Access key").fill("a".repeat(32));
+  await page.getByRole("button", { name: "Open mailbox" }).click();
+  await page
+    .locator('input[type="file"]')
+    .setInputFiles({
+      name: "sample.jpg",
+      mimeType: "image/jpeg",
+      buffer: Buffer.alloc(5242880, 255),
+    });
+  await page.getByRole("button", { name: "Upload evidence" }).click();
+  await page
+    .getByText("Evidence stored.", { exact: true })
+    .waitFor({ timeout: 20000 });
+  assert.ok(uploadChecked);
   await page.goto(root + "/company/register");
   await page.getByLabel("Company legal name").waitFor();
   await page.getByLabel("Administrator email").waitFor();

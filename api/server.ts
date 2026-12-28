@@ -12,6 +12,7 @@ import { resolve } from "node:path";
 import { randomBytes } from "node:crypto";
 import { ZodError } from "zod";
 import { Problem, db, origins, Surface, limit, scope, serialize } from "./base";
+import { prepareScanner } from "./evidence";
 import { pushNotices } from "./outbox";
 import { reminders } from "./cases";
 import { service } from "./service";
@@ -188,6 +189,7 @@ app.use(
     res.status(400).json({ error: "Invalid or oversized request." });
   },
 );
+await prepareScanner();
 const nest = await NestFactory.create(Root, new ExpressAdapter(app), {
   bodyParser: false,
   logger: false,

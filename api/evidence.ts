@@ -1,4 +1,6 @@
 import { connect } from "node:net";
+import { execFile } from "node:child_process";
+import { existsSync } from "node:fs";
 import { createHash, randomUUID } from "node:crypto";
 import { mkdir, writeFile, readFile } from "node:fs/promises";
 import {
@@ -7,10 +9,23 @@ import {
   PutObjectCommand,
 } from "@aws-sdk/client-s3";
 import type { Incident, Member } from "@prisma/client";
-import { Tx, check, seal, read, audit, env, Problem, str } from "./base";
+import {
+  Tx,
+  check,
+  seal,
+  read,
+  audit,
+  env,
+  Problem,
+  str,
+  handler,
+  notify,
+} from "./base";
 import { z } from "zod";
 const scannerHost = env.CLAM_HOST;
-const scannerSocket = env.CLAM_SOCKET;
+let scannerSocket = env.CLAM_SOCKET;
+let scannerCommand: string | undefined;
+let scanning = false;
 if (
   scannerSocket &&
   (scannerHost ||
@@ -25,7 +40,7 @@ if (
   !(env.COMPOSE_LOCAL === "true" && scannerHost === "scanner")
 )
   throw Error("Use a local ClamAV service or the isolated Compose scanner.");
-export const enabled = !!(scannerHost || scannerSocket);
+export let enabled = !!(scannerHost || scannerSocket);
 const scannerPort = z.coerce
   .number()
   .int()
@@ -53,8 +68,82 @@ export function validate(data: Buffer) {
   }
   throw new Problem("Unsupported file format.", 400);
 }
+// Discover only the host's standard local ClamAV services. Never send evidence to an external API.
+export async function prepareScanner() {
+  if (env.PRIVATE_TEST_SOCKETS !== "true" || process.platform !== "linux")
+    return;
+  const sample = Buffer.from("SpeakUp startup check. Synthetic text only.");
+  const explicit = !!(scannerHost || scannerSocket);
+  enabled = false;
+  if (explicit) {
+    try {
+      await streamScan(sample);
+      enabled = true;
+    } catch {
+      /* Keep text intake available. */
+    }
+    return;
+  }
+  for (const path of [
+    "/run/clamav/clamd.ctl",
+    "/run/clamav/clamd.sock",
+    "/run/clamd.scan/clamd.sock",
+  ]) {
+    if (!existsSync(path)) continue;
+    scannerSocket = path;
+    try {
+      await streamScan(sample);
+      enabled = true;
+      return;
+    } catch {
+      scannerSocket = undefined;
+    }
+  }
+  const program = "/usr/bin/clamscan";
+  if (existsSync(program)) {
+    try {
+      await commandScan(program, sample);
+      scannerCommand = program;
+      enabled = true;
+    } catch {
+      /* No usable definitions or permission. */
+    }
+  }
+}
+function commandScan(program: string, data: Buffer) {
+  check(!scanning, "Scanner busy. Try again in a moment.", 503);
+  scanning = true;
+  return new Promise<void>((resolve, reject) => {
+    const child = execFile(
+      program,
+      ["--stdout", "--no-summary", "-"],
+      {
+        timeout: 14000,
+        killSignal: "SIGKILL",
+        maxBuffer: 4096,
+        env: { NODE_ENV: "production", LANG: "C", PATH: "/usr/bin:/bin" },
+      },
+      (error, out) => {
+        if (!error && out.trim() === "stdin: OK") resolve();
+        else
+          reject(
+            new Problem(
+              "File not accepted. Try again later or continue with text.",
+              503,
+            ),
+          );
+      },
+    );
+    child.stdin?.on("error", () => child.kill()).end(data);
+  }).finally(() => {
+    scanning = false;
+  });
+}
 export function scan(data: Buffer) {
   check(enabled, "Uploads unavailable. Continue with text.", 503);
+  return scannerCommand ? commandScan(scannerCommand, data) : streamScan(data);
+}
+function streamScan(data: Buffer) {
   return new Promise<void>((resolve, reject) => {
     const socket = scannerSocket
       ? connect(scannerSocket)
@@ -127,6 +216,7 @@ export async function evidence(tx: Tx, c: Incident, b: any, m?: Member) {
     return { base64, mime: f.mime };
   }
   check(enabled, "Uploads unavailable. Continue with text.", 503);
+  check(!c.test, "Upload evidence on a submitted report.", 409);
   const base64 = z.string().max(6990508).base64().parse(b.base64);
   const data = Buffer.from(base64, "base64"),
     mime = validate(data);
@@ -156,5 +246,16 @@ export async function evidence(tx: Tx, c: Incident, b: any, m?: Member) {
     },
   });
   await audit(tx, tenant, m?.id || "reporter", "Evidence stored " + id, ref);
+  if (!m && !c.quarantined) {
+    const access = await tx.access.findMany({
+      where: { tenant, ref, excluded: false },
+      select: { userId: true },
+    });
+    const members = await tx.member.findMany({
+      where: { tenant, id: { in: access.map((a) => a.userId) } },
+    });
+    for (const member of members.filter(handler))
+      await notify(tx, member, "Evidence added", ref);
+  }
   return { id };
 }

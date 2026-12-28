@@ -59,16 +59,23 @@ if (!$api) {
     <body><div id="app"></div></body></html><?php
     exit;
 }
-if ($method !== 'POST' || ($_SERVER['HTTP_X_SPEAK'] ?? '') !== '1' ||
-    strtolower(trim(explode(';',$_SERVER['CONTENT_TYPE'] ?? '')[0])) !== 'application/x-www-form-urlencoded')
-    fail(403,'Request refused.');
+if ($method !== 'POST' || ($_SERVER['HTTP_X_SPEAK'] ?? '') !== '1') fail(403,'Request refused.');
 [$surface,$origin]=SITES[$match[1]];
 $op=$match[2];
-$body=$_POST['payload'] ?? null;
-if (!is_string($body) || array_keys($_POST)!==['payload']) fail(400,'Check the form.');
+$type=strtolower(trim(explode(';',$_SERVER['CONTENT_TYPE'] ?? '')[0]));
+$rawUpload=$type==='application/json' && (($surface==='portal' && $op==='mail') || ($surface==='staff' && $op==='case'));
+if ($rawUpload) {
+    $body=file_get_contents('php://input',false,null,0,7340033);
+    if (!is_string($body)) fail(400,'Invalid upload.');
+} else {
+    if ($type!=='application/x-www-form-urlencoded') fail(403,'Request refused.');
+    $body=$_POST['payload'] ?? null;
+    if (!is_string($body) || array_keys($_POST)!==['payload']) fail(400,'Check the form.');
+}
 if (strlen($body)>7340032) fail(413,'Body too large.');
 $input=json_decode($body,true,64);
 if (!is_array($input)) fail(400,'Check the request.');
+if ($rawUpload && ($input['action'] ?? '') !== 'upload') fail(403,'Expected an upload.');
 $account=in_array($op,['register','login','challenge','contact'],true) ||
     ($op==='manage' && ($input['action']??'')==='invite');
 if ($account) {

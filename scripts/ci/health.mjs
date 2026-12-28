@@ -33,7 +33,19 @@ async function run() {
     throw Error();
   for (const a of ["company", "intalent", "report", "website"]) {
     const status = await probe(a + "/api/health", 200);
-    if (status.healthy !== true || status.revision !== sha) throw Error();
+    if (
+      status.healthy !== true ||
+      status.revision !== sha ||
+      status.invitationsEnabled !== true ||
+      typeof status.evidenceEnabled !== "boolean"
+    )
+      throw Error();
+    if (a === "company")
+      console.log(
+        status.evidenceEnabled
+          ? "Local evidence scanner ready."
+          : "Text intake available. Local evidence scanner unavailable.",
+      );
   }
   for (const a of ["company", "intalent"]) await probe(a + "/api/me", 401);
   if ((await probe("company/api/email-mode", 200)).personal !== true)

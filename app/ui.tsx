@@ -18,14 +18,19 @@ export const surfaceRoot = previewRoot
   : "";
 export const here = (path: string) => surfaceRoot + path;
 export async function api(op: string, b: any = {}) {
+  // Encoding large base64 strings as form fields can exceed PHP's 7 MiB limit.
+  const rawUpload =
+    !!previewRoot && (op === "case" || op === "mail") && b.action === "upload";
   const r = await fetch(here("/api/" + op), {
     method: "POST",
-    headers: previewRoot
-      ? { "X-Speak": "1" }
-      : { "Content-Type": "application/json", "X-Speak": "1" },
-    body: previewRoot
-      ? new URLSearchParams({ payload: JSON.stringify(b) })
-      : JSON.stringify(b),
+    headers:
+      previewRoot && !rawUpload
+        ? { "X-Speak": "1" }
+        : { "Content-Type": "application/json", "X-Speak": "1" },
+    body:
+      previewRoot && !rawUpload
+        ? new URLSearchParams({ payload: JSON.stringify(b) })
+        : JSON.stringify(b),
     cache: "no-store",
     referrerPolicy: "no-referrer",
   });
@@ -233,8 +238,8 @@ export function Upload({ send }: { send: (base64: string) => Promise<any> }) {
         const form = e.currentTarget;
         const file = new FormData(form).get("file") as File;
         j.run(async () => {
-          if (file.size > 5242880)
-            throw Object.assign(Error("Choose a file under 5 MB."), {
+          if (!file.size || file.size > 5242880)
+            throw Object.assign(Error("Choose a non-empty file up to 5 MB."), {
               status: 400,
             });
           const base64 = await new Promise<string>((ok, bad) => {
