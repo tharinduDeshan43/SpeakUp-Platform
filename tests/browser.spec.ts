@@ -184,6 +184,14 @@ test("owner cannot see cases and can open the correct channel", async ({
 }) => {
   await signin(page, "owner");
   await expect(button(page, "Cases")).toHaveCount(0);
+  await expect(page.getByRole("heading", { name: "Overview" })).toBeVisible();
+  await page.setViewportSize({ width: 390, height: 844 });
+  await expect(page.getByText("Verified members")).toBeVisible();
+  await expect
+    .poll(() => page.evaluate(() => document.documentElement.scrollWidth))
+    .toBeLessThanOrEqual(390);
+  await button(page, "Edit Main form").click();
+  await expect(page.getByLabel(/Step .* of 13/)).toBeVisible();
   await button(page, "Integration").click();
   await expect(page.getByRole("link", { name: site })).toHaveAttribute(
     "href",

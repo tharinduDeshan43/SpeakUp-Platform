@@ -1,4 +1,5 @@
 "use client";
+import { AccessLayout } from "./art";
 import { useEffect, useState } from "react";
 import { Questions } from "./form-fields";
 import { selectedAnswers } from "../shared/form";
@@ -11,6 +12,7 @@ import {
 } from "lucide-react";
 import {
   api,
+  previewRoot,
   here,
   fd,
   Field,
@@ -42,7 +44,10 @@ export const languages = Object.entries(translations).map(([id, s]) => ({
 export function Portal({ path }: { path: string[] }) {
   if (!path.length)
     return (
-      <main className="narrow stack">
+      <AccessLayout
+        kind="report"
+        home={previewRoot ? previewRoot + "/" : here("/")}
+      >
         <form
           className="card stack"
           onSubmit={(e) => {
@@ -86,7 +91,7 @@ export function Portal({ path }: { path: string[] }) {
             </button>
           </div>
         </form>
-      </main>
+      </AccessLayout>
     );
   const [slug, action, id] = path;
   if (slug && action === "form" && id && path.length === 3)
@@ -176,7 +181,9 @@ function Site({ slug, form = "" }: { slug: string; form?: string }) {
             {c.logo ? (
               <img className="logoimg" alt="" src={c.logo} />
             ) : (
-              <ShieldCheck color={c.color} size={40} />
+              <span className="portal-mark">
+                <ShieldCheck color={c.color} size={32} />
+              </span>
             )}
             <h1>{c.welcome}</h1>
             <p className="notice">{c.instructions}</p>

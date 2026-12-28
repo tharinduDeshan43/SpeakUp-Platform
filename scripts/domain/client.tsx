@@ -1,3 +1,5 @@
+import { ArrowRight, CircleHelp } from "lucide-react";
+import { WorkspaceArt } from "../../app/art";
 import { createRoot } from "react-dom/client";
 import { Staff } from "../../app/staff";
 import { Market } from "../../app/market";
@@ -17,32 +19,77 @@ const [section, ...path] = location.pathname
   .split("/")
   .filter(Boolean);
 const links = [
-  [origins.market, "Website", "Explore the product and features"],
-  [origins.staff, "Company", "Sign in or register a company"],
+  [
+    origins.market,
+    "Website",
+    "Explore SpeakUp features and learn how it works.",
+    "Explore website",
+    "web",
+  ],
+  [
+    origins.staff,
+    "Company",
+    "Sign in to manage forms, your team and cases.",
+    "Company sign in",
+    "company",
+  ],
   [
     origins.portal,
     "Report a concern",
-    "Open a company form or follow up on a report",
+    "Submit a report or follow up on an existing one.",
+    "Open reporting portal",
+    "report",
   ],
-  [origins.platform, "InTalent", "Open platform operations"],
-];
+  [
+    origins.platform,
+    "InTalent",
+    "Access platform operations and support requests.",
+    "Operator sign in",
+    "admin",
+  ],
+] as const;
 function Home() {
   return (
-    <main className="wide testhome">
-      <Logo href={base + "/"} />
-      <h1>Choose a workspace</h1>
-      <div className="testlinks">
-        {links.map(([href, title, hint]) => (
-          <a className="card" key={href} href={href}>
-            <h2>{title} ↗</h2>
-            <p>{hint}</p>
+    <div className="launch">
+      <header className="page-head">
+        <Logo href={base + "/"} />
+        <nav className="row">
+          <a className="quiet-link" href={origins.market + "/help"}>
+            <CircleHelp size={17} />
+            Help
           </a>
-        ))}
-      </div>
-      <a className="btn" href={origins.staff + "/register"}>
-        Create a workspace
-      </a>
-    </main>
+          <a className="btn" href={origins.staff + "/register"}>
+            Create a workspace <ArrowRight size={17} />
+          </a>
+        </nav>
+      </header>
+      <main>
+        <h1>Choose a workspace</h1>
+        <p>Where would you like to go?</p>
+        <div className="launch-grid">
+          {links.map(([href, title, hint, action, kind]) => (
+            <a key={kind} href={href} className={kind}>
+              <div className="illustrated">
+                <WorkspaceArt kind={kind} />
+              </div>
+              <div className="destination">
+                <h2>{title}</h2>
+                <p>{hint}</p>
+                <span>
+                  {action}
+                  <ArrowRight size={17} />
+                </span>
+              </div>
+            </a>
+          ))}
+        </div>
+      </main>
+      <footer>
+        <span>InTalent Technologies</span>
+        <a href={origins.market + "/privacy"}>Privacy</a>
+        <a href={origins.market + "/help"}>Support</a>
+      </footer>
+    </div>
   );
 }
 function Page() {

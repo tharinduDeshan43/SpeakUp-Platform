@@ -1,4 +1,12 @@
 "use client";
+import { Metrics } from "./dashboard";
+import {
+  MailOpen,
+  CircleCheckBig,
+  Mails,
+  Download,
+  MailCheck,
+} from "lucide-react";
 import { useState } from "react";
 import {
   download,
@@ -55,14 +63,22 @@ function Readiness({ form }: { form: string }) {
     <>
       <section className="card">
         <h2>Setup checks · {d.data.score}%</h2>
+        <progress
+          className="readiness-meter"
+          aria-label="Setup checks"
+          max={100}
+          value={d.data.score}
+        />
         <p>
           This score measures channel setup only. It provides no legal
           assurance.
         </p>
         {d.data.checks.map(([label, ready]: [string, boolean]) => (
-          <div className="spread row" key={label}>
-            {label}
-            <span className="tag">{ready ? "Ready" : "Review"}</span>
+          <div className="readiness-row" key={label}>
+            <span>{label}</span>
+            <span className={ready ? "tag live" : "tag draft"}>
+              {ready ? "Ready" : "Review"}
+            </span>
           </div>
         ))}
         <button
@@ -80,6 +96,7 @@ function Readiness({ form }: { form: string }) {
             )
           }
         >
+          <Download size={16} />
           Download configuration evidence
         </button>
         {j.feedback}
@@ -507,6 +524,21 @@ function Operations({ me, reload }: any) {
   const j = useJob();
   return (
     <>
+      <Metrics
+        items={[
+          ["All enquiries", me.requests.length, Mails],
+          [
+            "New enquiries",
+            me.requests.filter((r: any) => r.state === "New").length,
+            MailOpen,
+          ],
+          [
+            "Resolved requests",
+            me.requests.filter((r: any) => r.state === "Resolved").length,
+            CircleCheckBig,
+          ],
+        ]}
+      />
       <details className="card">
         <summary>Service configuration · local evaluation</summary>
         <p>
@@ -525,9 +557,16 @@ function Operations({ me, reload }: any) {
       {subscriptionsEnabled && <Transfer />}
       <div className="card">
         <h2>Support and enquiries</h2>
-        {!me.requests.length && <p>No enquiries yet.</p>}
+        {!me.requests.length && (
+          <div className="empty-state">
+            <span className="tile">
+              <MailCheck size={21} />
+            </span>
+            <p>No enquiries yet.</p>
+          </div>
+        )}
         {me.requests.map((r: any) => (
-          <section key={r.id}>
+          <section className="enquiry" key={r.id}>
             <strong>
               {r.kind} · {r.state}
             </strong>
@@ -545,6 +584,7 @@ function Operations({ me, reload }: any) {
                   })
                 }
               >
+                <CircleCheckBig size={16} />
                 Resolve
               </button>
             )}

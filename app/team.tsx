@@ -1,7 +1,14 @@
 "use client";
 import { subscriptionsEnabled } from "../shared/features";
 import { useState } from "react";
-import { Inbox, ShieldCheck, Users } from "lucide-react";
+import {
+  Inbox,
+  ShieldCheck,
+  Users,
+  ArrowLeft,
+  Mail,
+  UserMinus,
+} from "lucide-react";
 import { api, Field, Check, Submit, fd, useJob, surfaceRoot } from "./ui";
 import { publicationChecks } from "../shared/publication";
 import {
@@ -137,6 +144,7 @@ export function Team({ me, initialRole, reload, onReturn }: TeamProps) {
             disabled={busy}
             onClick={onReturn}
           >
+            <ArrowLeft size={16} />
             Back to portal setup
           </button>
         </div>
@@ -320,7 +328,16 @@ export function Team({ me, initialRole, reload, onReturn }: TeamProps) {
                   {u.reserve && " · Reserve"}
                   {u.active && u.identity && " · Identity access"}
                 </span>
-                <span className="tag">
+                <span
+                  className={
+                    !u.active ||
+                    (u.expiry && Date.parse(u.expiry) <= Date.now())
+                      ? "tag inactive"
+                      : u.verified
+                        ? "tag live"
+                        : "tag draft"
+                  }
+                >
                   {!u.active
                     ? "Revoked"
                     : u.expiry && Date.parse(u.expiry) <= Date.now()
@@ -356,6 +373,7 @@ export function Team({ me, initialRole, reload, onReturn }: TeamProps) {
                         }, "Invitation queued. Refresh to check delivery status.")
                       }
                     >
+                      <Mail size={16} />
                       {me.invitationStatus?.[u.id]
                         ? "Resend invitation"
                         : "Send invitation"}
@@ -377,6 +395,7 @@ export function Team({ me, initialRole, reload, onReturn }: TeamProps) {
                       })
                     }
                   >
+                    <UserMinus size={16} />
                     Revoke
                   </button>
                 )}

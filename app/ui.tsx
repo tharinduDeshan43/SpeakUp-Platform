@@ -200,9 +200,18 @@ export function Submit({
   children: ReactNode;
 }) {
   return (
-    <button disabled={busy} type="submit">
-      {busy ? "Working…" : children}
-      <ArrowRight size={17} />
+    <button disabled={busy} aria-busy={busy} type="submit">
+      {busy ? (
+        <>
+          <LoaderCircle size={17} className="spin" />
+          Working…
+        </>
+      ) : (
+        <>
+          {children}
+          <ArrowRight size={17} />
+        </>
+      )}
     </button>
   );
 }

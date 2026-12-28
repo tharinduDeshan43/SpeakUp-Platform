@@ -105,6 +105,16 @@ try {
   });
   await page.goto(root + "/");
   await page.getByText("Choose a workspace").waitFor();
+  assert.equal(await page.locator(".launch-grid a").count(), 4);
+  for (const width of [1440, 768, 320]) {
+    await page.setViewportSize({ width, height: 840 });
+    assert.ok(
+      await page.evaluate(
+        () => document.documentElement.scrollWidth <= innerWidth,
+      ),
+    );
+  }
+  await page.setViewportSize({ width: 390, height: 844 });
   assert.equal(
     await page
       .getByText(
@@ -161,13 +171,11 @@ try {
   await page.getByLabel("Reference").fill("SU-0123456789AB");
   await page.getByLabel("Access key").fill("a".repeat(32));
   await page.getByRole("button", { name: "Open mailbox" }).click();
-  await page
-    .locator('input[type="file"]')
-    .setInputFiles({
-      name: "sample.jpg",
-      mimeType: "image/jpeg",
-      buffer: Buffer.alloc(5242880, 255),
-    });
+  await page.locator('input[type="file"]').setInputFiles({
+    name: "sample.jpg",
+    mimeType: "image/jpeg",
+    buffer: Buffer.alloc(5242880, 255),
+  });
   await page.getByRole("button", { name: "Upload evidence" }).click();
   await page
     .getByText("Evidence stored.", { exact: true })

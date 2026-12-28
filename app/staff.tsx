@@ -16,10 +16,26 @@ import {
   previewRoot,
 } from "./ui";
 import { languages } from "./portal";
+import { AccessLayout } from "./art";
+import { Overview, tabHelp } from "./dashboard";
 import { Cases } from "./investigate";
 import { Programs } from "./programs";
 import { publicationChecks } from "../shared/publication";
 import {
+  LayoutDashboard,
+  RefreshCw,
+  Building2,
+  Plus,
+  Save,
+  ArrowRight,
+  ArrowLeft,
+  Send,
+  X,
+  LoaderCircle,
+  Copy,
+  Download,
+  Printer,
+  ExternalLink,
   CircleCheck,
   CircleDashed,
   Settings2,
@@ -54,7 +70,10 @@ export function Staff({
   const j = useJob();
   const reload = async (form = me?.form || "") => {
     try {
-      set(await api("me", form ? { form } : {}));
+      const next = await api("me", form ? { form } : {});
+      if (next.role === "Owner")
+        select((old) => old || (next.version ? "Overview" : "Portal setup"));
+      set(next);
       fail(false);
     } catch (e: any) {
       if (e.status === 401) {
@@ -74,6 +93,7 @@ export function Staff({
       clearTimeout(timer);
       timer = setTimeout(() => {
         set(null);
+        select("");
         void api("logout").catch(() => {});
       }, 30 * 60000);
     };
@@ -84,7 +104,15 @@ export function Staff({
       window.removeEventListener("speak-session", arm);
     };
   }, []);
-  if (loading) return <main className="auth card">Opening workspace…</main>;
+  if (loading)
+    return (
+      <main className="auth card">
+        <span className="row center" role="status">
+          <LoaderCircle className="spin" />
+          Opening workspace…
+        </span>
+      </main>
+    );
   if (failed)
     return (
       <main className="auth card">
@@ -102,6 +130,7 @@ export function Staff({
   const owner = me.role === "Owner",
     handler = !!me.cases;
   const tabs: [string, any, boolean][] = [
+    ["Overview", LayoutDashboard, owner],
     ["Operations", Settings2, platform],
     ["Cases", Inbox, handler],
     ["Portal setup", Settings2, owner],
@@ -125,20 +154,55 @@ export function Staff({
     ],
   ];
   const visible = tabs.filter((x) => x[2]),
-    tab = visible.find((x) => x[0] === active)?.[0] || visible[0][0];
+    tab = visible.find((x) => x[0] === active)?.[0] || visible[0]?.[0] || "";
   const openTeam = (role?: RecipientRole) => {
     setTeamRole(role);
     select("Team");
   };
   return (
-    <>
-      <header className="bar spread row">
+    <div className="desk">
+      <aside className="rail">
         <Logo href={platform ? o.platform : o.staff} />
-        <div className="row">
-          <small>
-            {me.company} · {me.name}
-          </small>
-          <span className="tag">{me.role}</span>
+        <div className="organization">
+          <span className="tile">
+            <Building2 size={19} />
+          </span>
+          <div>
+            <strong>{me.company || "InTalent"}</strong>
+            <small>{me.site || "Platform"}</small>
+          </div>
+        </div>
+        <nav aria-label="Workspace">
+          {visible.map(([name, Icon]) => (
+            <button
+              className="plain"
+              aria-current={tab === name ? "page" : undefined}
+              key={name}
+              onClick={(e) => {
+                if (name === "Team") openTeam();
+                else select(name);
+                e.currentTarget.scrollIntoView({
+                  block: "nearest",
+                  inline: "nearest",
+                });
+                window.scrollTo(0, 0);
+              }}
+            >
+              <Icon size={18} />
+              {name}
+            </button>
+          ))}
+        </nav>
+        <div className="account">
+          <div className="profile">
+            <span aria-hidden="true">
+              {(me.name || "InTalent").slice(0, 1).toUpperCase()}
+            </span>
+            <div>
+              <strong>{me.name || "InTalent"}</strong>
+              <small>{me.role || "Platform"}</small>
+            </div>
+          </div>
           <button
             className="plain"
             onClick={() =>
@@ -148,40 +212,49 @@ export function Staff({
               })
             }
           >
-            <LogOut size={16} /> Sign out
+            <LogOut size={16} />
+            Sign out
           </button>
         </div>
-      </header>
-      <main className="workspace">
-        <nav className="side">
-          <small>{me.company || "Platform"}</small>
-          {visible.map(([name, Icon]) => (
-            <button
-              className={tab === name ? "active" : ""}
-              key={name}
-              onClick={() => (name === "Team" ? openTeam() : select(name))}
-            >
-              <Icon size={18} />
-              {name}
-            </button>
-          ))}
-        </nav>
-        <section className="stack">
-          <div className="spread row">
-            <h1>{tab || "Workspace"}</h1>
+      </aside>
+      <main className="desk-body">
+        <div className="stack">
+          <header className="desk-heading">
+            <div>
+              <small className="workspace-context">
+                {me.company || "InTalent"} · {me.role}
+              </small>
+              <h1>{tab || "Workspace"}</h1>
+              {tabHelp[tab] && <p>{tabHelp[tab]}</p>}
+            </div>
             <button
               className="outline"
               disabled={j.busy}
+              aria-label="Refresh"
               onClick={() => j.run(reload, "Workspace refreshed.")}
             >
-              Refresh
+              <RefreshCw size={16} className={j.busy ? "spin" : ""} />
+              <span>Refresh</span>
             </button>
-          </div>
+          </header>
           {j.feedback}
           {!tab ? (
             <p className="card">
               There are currently no tools available for this role.
             </p>
+          ) : tab === "Overview" ? (
+            <Overview
+              me={me}
+              select={select}
+              busy={j.busy}
+              edit={(slug) =>
+                j.run(async () => {
+                  await reload(slug);
+                  select("Portal setup");
+                  window.scrollTo(0, 0);
+                })
+              }
+            />
           ) : tab === "Portal setup" ? (
             <Setup
               key={me.form}
@@ -204,9 +277,9 @@ export function Staff({
           ) : (
             <Programs key={tab} tab={tab} me={me} reload={reload} o={o} />
           )}
-        </section>
+        </div>
       </main>
-    </>
+    </div>
   );
 }
 function Register({ o }: { o: Origins }) {
@@ -224,8 +297,7 @@ function Register({ o }: { o: Origins }) {
       />
     );
   return (
-    <main className="narrow stack">
-      <Logo href={o.market} />
+    <AccessLayout kind="company" home={o.market} register>
       <form
         className="card"
         onSubmit={(e) => {
@@ -312,7 +384,7 @@ function Register({ o }: { o: Origins }) {
           Already registered? Sign in
         </a>
       </form>
-    </main>
+    </AccessLayout>
   );
 }
 function Login({ o, platform, initial, onLogin }: any) {
@@ -330,8 +402,7 @@ function Login({ o, platform, initial, onLogin }: any) {
       ? `node scripts/mail.mjs ${pending.email} ${pending.slug}`
       : "node scripts/mail.mjs";
   return (
-    <main className="auth stack">
-      <Logo href={o.market} />
+    <AccessLayout kind={platform ? "admin" : "company"} home={o.market}>
       <form
         className="card"
         onSubmit={(e) => {
@@ -476,12 +547,15 @@ function Login({ o, platform, initial, onLogin }: any) {
                 name="slug"
                 label="Company site address"
                 placeholder="your-company"
+                autoCapitalize="none"
                 defaultValue={details?.slug}
               />
             )}
             <Field
               name="email"
               label="Work email"
+              placeholder="name@company.com"
+              autoComplete="email"
               type="email"
               defaultValue={details?.email}
             />
@@ -504,7 +578,7 @@ function Login({ o, platform, initial, onLogin }: any) {
             : "Test accounts only. Request a code for sign-in instructions."}
         </small>
       )}
-    </main>
+    </AccessLayout>
   );
 }
 const steps = [
@@ -561,7 +635,17 @@ function FormChooser({ me, base, saveDraft, reload, dirty, disabled }: any) {
           aria-expanded={adding}
           onClick={() => show(!adding)}
         >
-          {adding ? "Cancel" : "New form"}
+          {adding ? (
+            <>
+              <X size={16} />
+              Cancel
+            </>
+          ) : (
+            <>
+              <Plus size={17} />
+              New form
+            </>
+          )}
         </button>
       </div>
       {adding && (
@@ -761,7 +845,7 @@ function Setup({ me, reload, openTeam, o }: any) {
       />
       <div className="card">
         <div className="flow">
-          <span className="tag">
+          <span className={w.version ? "tag live" : "tag draft"}>
             {w.version ? "Published · v" + w.version : "Draft"}
           </span>
           {!!w.version && (
@@ -771,9 +855,14 @@ function Setup({ me, reload, openTeam, o }: any) {
               rel="noreferrer"
               target="_blank"
             >
-              Open reporting website
+              Open reporting website <ExternalLink size={14} />
             </a>
           )}
+        </div>
+        <div className="step-track" aria-hidden="true">
+          {steps.map((name, i) => (
+            <span key={name} className={i < step ? "done" : ""} />
+          ))}
         </div>
         <Field
           label={"Step " + step + " of 13"}
@@ -1110,16 +1199,18 @@ function Setup({ me, reload, openTeam, o }: any) {
               }, "Form published.")
             }
           >
+            <Send size={16} />
             Publish website
           </button>
         )}
         {j.feedback}
-        <div className="flow">
+        <div className="flow step-actions">
           {step > 1 && (
             <button
               className="outline"
               onClick={() => j.run(() => save(step - 1))}
             >
+              <ArrowLeft size={16} />
               Back
             </button>
           )}
@@ -1128,6 +1219,7 @@ function Setup({ me, reload, openTeam, o }: any) {
             disabled={j.busy}
             onClick={() => j.run(() => save(step), "Draft saved.")}
           >
+            <Save size={16} />
             Save draft
           </button>
           {step < 13 && (
@@ -1136,6 +1228,7 @@ function Setup({ me, reload, openTeam, o }: any) {
               onClick={() => j.run(() => save(step + 1))}
             >
               Save and continue
+              <ArrowRight size={16} />
             </button>
           )}
         </div>
@@ -1149,7 +1242,7 @@ export function Integration({ me, id, title }: any) {
   if (!d.data) return d.state;
   const { url, image } = d.data;
   return (
-    <div className="card">
+    <div className="card sharing">
       <h2>{title || me.workspace?.formName || me.company}</h2>
       <p>
         {title
@@ -1170,12 +1263,15 @@ export function Integration({ me, id, title }: any) {
             j.run(() => navigator.clipboard.writeText(url), "Copied.")
           }
         >
+          <Copy size={16} />
           Copy URL
         </button>
         <a download="speakup.png" href={image} className="btn outline">
+          <Download size={16} />
           Download QR
         </a>
         <button className="outline" onClick={() => window.print()}>
+          <Printer size={16} />
           Print poster
         </button>
       </div>

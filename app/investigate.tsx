@@ -1,4 +1,6 @@
 "use client";
+import { Download, Inbox, Bell, RotateCcw } from "lucide-react";
+import { CaseMetrics } from "./dashboard";
 import { useState } from "react";
 import {
   api,
@@ -39,6 +41,7 @@ export function Cases({ me, reload }: any) {
   if (ref) return <CaseView me={me} refId={ref} back={back} />;
   return (
     <>
+      <CaseMetrics items={test ? me.tests : me.cases} id={me.id} />
       {!!me.recovery?.length && !test && (
         <section className="card">
           <h2>Independent reserve review</h2>
@@ -73,7 +76,7 @@ export function Cases({ me, reload }: any) {
         </section>
       )}
       <div className="card">
-        <div className="flow">
+        <div className="flow spread">
           <Check
             checked={test}
             onChange={() => {
@@ -96,6 +99,7 @@ export function Cases({ me, reload }: any) {
                 })
               }
             >
+              <Download size={16} />
               Export register
             </button>
           )}
@@ -127,7 +131,7 @@ export function Cases({ me, reload }: any) {
         {j.feedback}
         {rows.length ? (
           <div className="scroll">
-            <table>
+            <table className="case-table">
               <thead>
                 <tr>
                   <th>Reference</th>
@@ -141,7 +145,7 @@ export function Cases({ me, reload }: any) {
                   const due = c.acknowledged ? c.feedbackDue : c.ackDue;
                   return (
                     <tr key={c.ref}>
-                      <td>
+                      <td data-label="Reference">
                         <button
                           className="plain link"
                           onClick={() => select(c.ref)}
@@ -149,12 +153,22 @@ export function Cases({ me, reload }: any) {
                           {c.ref}
                         </button>
                       </td>
-                      <td>
+                      <td data-label="Category">
                         {c.category} · {c.severity}
                         {c.form && " · " + c.form}
                       </td>
-                      <td>{c.stage}</td>
-                      <td>
+                      <td data-label="Status">
+                        <span
+                          className={
+                            ["Closed", "Resolved"].includes(c.stage)
+                              ? "tag live"
+                              : "tag"
+                          }
+                        >
+                          {c.stage}
+                        </span>
+                      </td>
+                      <td data-label="Internal target">
                         {c.stage === "Closed"
                           ? "Closed"
                           : (Date.parse(due) < Date.now() ? "Overdue · " : "") +
@@ -167,13 +181,36 @@ export function Cases({ me, reload }: any) {
             </table>
           </div>
         ) : (
-          <p>No accessible cases match this view.</p>
+          <div className="empty-state">
+            <span className="tile">
+              <Inbox size={23} />
+            </span>
+            <p>No accessible cases match this view.</p>
+            {(search ||
+              assignment !== "All assignments" ||
+              status !== "All statuses") && (
+              <button
+                className="outline"
+                onClick={() => {
+                  filter("");
+                  assign("All assignments");
+                  show("All statuses");
+                }}
+              >
+                <RotateCcw size={16} />
+                Clear filters
+              </button>
+            )}
+          </div>
         )}
       </div>
       {!test && (
         <>
           <details className="card">
-            <summary>Notifications ({me.notices.length})</summary>
+            <summary>
+              <Bell size={16} />
+              Notifications ({me.notices.length})
+            </summary>
             {me.notices.map((n: any, i: number) => (
               <p key={i}>
                 {date(n.created)} · {n.kind} ·{" "}

@@ -1,4 +1,5 @@
 "use client";
+import { WorkspaceArt } from "./art";
 import { useState } from "react";
 import {
   LayoutDashboard,
@@ -138,25 +139,30 @@ export function Market({
       </header>
       {!path ? (
         <main>
-          <section className="hero">
-            <div className="eyebrow">
-              <ShieldCheck size={17} /> Whistleblowing &amp; ethics platform
+          <section className="hero marketing-hero">
+            <div className="hero-copy">
+              <div className="eyebrow">
+                <ShieldCheck size={17} /> Whistleblowing &amp; ethics platform
+              </div>
+              <h1>
+                A safer way to <span>speak up.</span>
+              </h1>
+              <p>
+                Give employees a confidential way to raise concerns and your
+                <br className="desktop" /> team the tools to manage every case
+                with care.
+              </p>
+              <div className="row center">
+                <a className="btn" href={o.staff + "/register"}>
+                  Create a workspace <ArrowRight size={19} />
+                </a>
+                <a className="btn outline" href={here("/demo")}>
+                  <CalendarDays size={18} /> Book a demo
+                </a>
+              </div>
             </div>
-            <h1>
-              A safer way to <span>speak up.</span>
-            </h1>
-            <p>
-              Give employees a confidential way to raise concerns and your
-              <br className="desktop" /> team the tools to manage every case
-              with care.
-            </p>
-            <div className="row center">
-              <a className="btn" href={o.staff + "/register"}>
-                Create a workspace <ArrowRight size={19} />
-              </a>
-              <a className="btn outline" href={here("/demo")}>
-                <CalendarDays size={18} /> Book a demo
-              </a>
+            <div className="hero-art">
+              <WorkspaceArt kind="report" />
             </div>
           </section>
           <section className="wrap intro">
