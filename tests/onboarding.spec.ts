@@ -286,8 +286,16 @@ test("register, verify, resume a draft, test, publish and collect anonymous surv
   await expect(link).toBeVisible();
   await audience.goto((await link.getAttribute("href"))!);
   await expect(audience.getByRole("group")).toHaveCount(4);
+  await expect(audience.getByLabel(/participation code/)).toHaveCount(0);
+  await expect(audience.getByText("0 of 4 answered")).toBeVisible();
+  await click(audience, "Submit feedback");
+  await expect(audience.locator("main").getByRole("alert")).toContainText(
+    "Rate each statement",
+  );
+  await expect(audience.getByRole("radio").first()).toBeFocused();
   for (const group of await audience.getByRole("group").all())
     await group.getByLabel("5").check();
+  await expect(audience.getByText("4 of 4 answered")).toBeVisible();
   await click(audience, "Submit feedback");
   await expect(audience.getByText("Your feedback was received.")).toBeVisible();
   await click(page, "Close campaign");
@@ -296,6 +304,11 @@ test("register, verify, resume a draft, test, publish and collect anonymous surv
   await page.getByLabel("Title", { exact: true }).fill("Private exit ratings");
   await page.getByLabel(/Statements/).fill("I had access to support.");
   await page.getByLabel(/Require an anonymous single-use code/).check();
+  await page.getByLabel("Minimum responses for release").fill("11");
+  await expect(
+    page.getByRole("button", { name: "Publish questionnaire" }),
+  ).toBeDisabled();
+  await page.getByLabel("Minimum responses for release").fill("5");
   await page.getByLabel("Number of participation codes").fill("5");
   await click(page, "Publish questionnaire");
   const codesFile = page.waitForEvent("download");
@@ -307,10 +320,27 @@ test("register, verify, resume a draft, test, publish and collect anonymous surv
   expect(new Set(codes).size).toBe(5);
   await click(page, "Clear codes");
   const exitUrl = (await link.getAttribute("href"))!;
-  for (const code of codes) {
+  await audience.setViewportSize({ width: 390, height: 844 });
+  for (const [index, code] of codes.entries()) {
     await audience.goto(exitUrl);
-    await audience.getByLabel(/participation code/).fill(code);
-    await audience.getByRole("group").getByLabel("4").check();
+    const entry = audience.getByLabel(/participation code/);
+    const rating = audience.getByRole("group").getByLabel("4");
+    await rating.check();
+    if (index < 2) {
+      await entry.fill(index === 0 ? "10" : codes[0]);
+      await click(audience, "Submit feedback");
+      await expect(audience.locator("main").getByRole("alert")).toContainText(
+        index === 0 ? "32-character" : "already used",
+      );
+      await expect(entry).toBeFocused();
+      await expect(rating).toBeChecked();
+      await expect
+        .poll(() =>
+          audience.evaluate(() => document.documentElement.scrollWidth),
+        )
+        .toBeLessThanOrEqual(390);
+    }
+    await entry.fill(code);
     await click(audience, "Submit feedback");
     await expect(
       audience.getByText("Your feedback was received."),

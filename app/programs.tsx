@@ -6,8 +6,13 @@ import {
   Mails,
   Download,
   MailCheck,
+  ClipboardList,
+  KeyRound,
+  Send,
+  Settings2,
+  ShieldCheck,
 } from "lucide-react";
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import {
   download,
   api,
@@ -125,19 +130,52 @@ function Readiness({ form }: { form: string }) {
 function Feedback({ me }: any) {
   const [limited, limit] = useState(false);
   const [batch, show] = useState<{ id: string; codes: string[] } | null>(null);
+  const codePanel = useRef<HTMLDivElement>(null);
+  const [minimum, setMinimum] = useState("5");
+  const [quantity, setQuantity] = useState("10");
+  const [drafts, setDrafts] = useState({
+    Survey: templates.Survey.join("\n"),
+    Exit: templates.Exit.join("\n"),
+  });
+  useEffect(() => {
+    if (!batch) return;
+    codePanel.current?.focus({ preventScroll: true });
+    codePanel.current?.scrollIntoView({ block: "center" });
+    const warn = (e: BeforeUnloadEvent) => {
+      e.preventDefault();
+      e.returnValue = true;
+    };
+    window.addEventListener("beforeunload", warn);
+    return () => window.removeEventListener("beforeunload", warn);
+  }, [batch]);
   const d = useData("campaigns"),
     j = useJob(),
     [type, set] = useState<"Survey" | "Exit">("Survey");
+  const questions = drafts[type]
+    .split("\n")
+    .map((line) => line.trim())
+    .filter(Boolean);
+  const badQuestions =
+    questions.length < 1 ||
+    questions.length > 30 ||
+    questions.some((q) => q.length > 240);
+  const shortBatch = limited && Number(quantity) < Number(minimum);
   return (
     <>
       {d.state}
       {batch && (
-        <div className="card">
-          <h2>Save the participation codes</h2>
+        <div className="card batch-save" tabIndex={-1} ref={codePanel}>
+          <h2>
+            <KeyRound size={19} />
+            Save the participation codes
+          </h2>
           <p>
-            Download this list before leaving. It cannot be recovered. Shuffle
-            printed slips and let participants draw one each without recording
-            who got which code.
+            Download this file now. Each line is one 32-character code for one
+            person. You can’t recover the list after leaving this page.
+          </p>
+          <p>
+            Share the survey link with everyone. Shuffle printed codes and let
+            each person draw one without recording who received it.
           </p>
           <div className="flow">
             <button
@@ -145,6 +183,7 @@ function Feedback({ me }: any) {
                 download("codes-" + batch.id + ".txt", batch.codes.join("\n"))
               }
             >
+              <Download size={16} />
               Download {batch.codes.length} codes
             </button>
             <button
@@ -159,10 +198,11 @@ function Feedback({ me }: any) {
         </div>
       )}
       <form
-        className="card"
+        className="card survey-builder"
         onSubmit={(e) => {
           const v = fd(e),
             f = e.currentTarget;
+          if (badQuestions || shortBatch || batch) return;
           if (
             !confirm(
               "Publish this anonymous questionnaire? Results cannot be released until closure.",
@@ -176,85 +216,166 @@ function Feedback({ me }: any) {
               type,
               minimum: Number(v.minimum),
               quantity: limited ? Number(v.quantity) : 0,
-              questions: v.questions.split("\n").filter(Boolean),
+              questions,
             });
             if (issued.codes) show(issued);
             f.reset();
+            setMinimum("5");
+            setQuantity("10");
+            setDrafts({
+              Survey: templates.Survey.join("\n"),
+              Exit: templates.Exit.join("\n"),
+            });
             limit(false);
             await d.reload();
           }, "Campaign published.");
         }}
       >
-        <h2>Anonymous questionnaires</h2>
-        <p>
-          Only final group averages are released. There are no individual names
-          or email invitations. Share the same link with the whole group.
-        </p>
-        <Field
-          label="Template"
-          options={["Survey", "Exit"]}
-          value={type}
-          onChange={(e: any) => set(e.target.value)}
-        />
-        <Field name="title" label="Title" />
-        <Field
-          area
-          key={type}
-          name="questions"
-          label="Statements · one per line, rated from 1 to 5"
-          rows={8}
-          defaultValue={templates[type].join("\n")}
-        />
-        <Field
-          name="minimum"
-          type="number"
-          label="Minimum responses for release"
-          min={5}
-          max={10000}
-          defaultValue={5}
-        />
-        <Check checked={limited} onChange={() => limit(!limited)}>
-          Require an anonymous single-use code
-        </Check>
-        {limited ? (
-          <Field
-            label="Number of participation codes"
-            type="number"
-            name="quantity"
-            min={5}
-            max={2000}
-            defaultValue={10}
-          />
-        ) : (
-          <p>
-            Anyone with the shared link can submit more than once. Use
-            single-use codes to limit submissions.
-          </p>
-        )}
+        <div className="builder-grid">
+          <section className="stack">
+            <h2>
+              <ClipboardList size={20} />
+              New questionnaire
+            </h2>
+            <div className="builder-meta">
+              <Field
+                label="Template"
+                options={["Survey", "Exit"]}
+                value={type}
+                onChange={(e: any) => set(e.target.value)}
+              />
+              <Field
+                name="title"
+                label="Title"
+                placeholder="Employee satisfaction"
+                maxLength={100}
+              />
+            </div>
+            <label>
+              Statements · one per line
+              <textarea
+                name="questions"
+                rows={8}
+                required
+                value={drafts[type]}
+                onChange={(e) =>
+                  setDrafts({ ...drafts, [type]: e.target.value })
+                }
+              />
+            </label>
+            <div className="flow spread survey-count">
+              <small>
+                Rated from 1 (strongly disagree) to 5 (strongly agree).
+              </small>
+              <small>{questions.length} / 30</small>
+            </div>
+            {badQuestions && (
+              <p role="alert" className="survey-error">
+                Enter 1–30 statements with up to 240 characters each.
+              </p>
+            )}
+          </section>
+          <section className="stack builder-options">
+            <h2>
+              <Settings2 size={20} />
+              Participation
+            </h2>
+            <Field
+              name="minimum"
+              type="number"
+              label="Minimum responses for release"
+              min={5}
+              max={limited ? 2000 : 10000}
+              value={minimum}
+              onChange={(e: any) => setMinimum(e.target.value)}
+              aria-describedby="minimum-hint"
+            />
+            <small id="minimum-hint">
+              Only group averages are released after closure. Below this
+              minimum, results stay hidden.
+            </small>
+            <div className="code-setting">
+              <Check checked={limited} onChange={() => limit(!limited)}>
+                Require an anonymous single-use code
+              </Check>
+              {limited ? (
+                <>
+                  <Field
+                    name="quantity"
+                    type="number"
+                    label="Number of participation codes"
+                    min={Math.max(5, Number(minimum))}
+                    max={2000}
+                    value={quantity}
+                    onChange={(e: any) => setQuantity(e.target.value)}
+                    aria-describedby="quantity-hint"
+                  />
+                  <small id="quantity-hint">
+                    One unique code per person. Download the list after
+                    publishing and distribute the codes yourself.
+                  </small>
+                  {shortBatch && (
+                    <p role="alert" className="survey-error">
+                      Issue at least {minimum} codes so the survey can reach its
+                      minimum.
+                    </p>
+                  )}
+                </>
+              ) : (
+                <small>
+                  Anyone with the link can respond without a code. Repeat
+                  responses are possible.
+                </small>
+              )}
+            </div>
+          </section>
+        </div>
         {j.feedback}
-        {batch && (
-          <p>
-            Save and clear the previous codes before publishing another
-            questionnaire.
-          </p>
-        )}
-        <button type="submit" disabled={j.busy || !!batch}>
-          Publish questionnaire
-        </button>
+        <div className="builder-submit">
+          <span>
+            <ShieldCheck size={17} />
+            {batch
+              ? "Save and clear your last code list to publish again."
+              : "No names or emails collected. Share the link or QR code."}
+          </span>
+          <button
+            type="submit"
+            disabled={j.busy || !!batch || badQuestions || shortBatch}
+          >
+            <Send size={16} />
+            Publish questionnaire
+          </button>
+        </div>
       </form>
+      {!!d.data?.length && (
+        <h2 className="campaign-heading">
+          Your questionnaires <span className="tag">{d.data.length}</span>
+        </h2>
+      )}
       {d.data?.map((c: any) => (
-        <section key={c.id} className="card">
-          <h2>
-            {c.title} · {c.type}
-          </h2>
+        <section key={c.id} className="card campaign">
+          <div className="flow spread">
+            <h2>
+              {c.title} · {c.type}
+            </h2>
+            <span className={c.closed ? "tag inactive" : "tag live"}>
+              {c.closed ? "Closed" : "Accepting responses"}
+            </span>
+          </div>
           {c.closed ? (
             c.results ? (
               <>
                 <p>Closed · {c.count} submissions</p>
                 {c.questions.map((q: string, i: number) => (
-                  <p key={i}>
-                    {q} <strong>{c.results[i]} / 5</strong>
-                  </p>
+                  <div key={i} className="survey-result">
+                    <span>{q}</span> <strong>{c.results[i]} / 5</strong>
+                    <progress
+                      value={c.results[i]}
+                      max={5}
+                      className="readiness-meter"
+                      aria-label={q}
+                    />
+                  </div>
                 ))}
                 <button
                   onClick={() =>
@@ -267,6 +388,7 @@ function Feedback({ me }: any) {
                     )
                   }
                 >
+                  <Download size={16} />
                   Export averages
                 </button>
               </>
@@ -278,7 +400,8 @@ function Feedback({ me }: any) {
               <p>
                 {c.codesRequired
                   ? "Single-use code required"
-                  : "Open link · repeat responses possible"}
+                  : "Open link · repeat responses possible"}{" "}
+                · Minimum {c.minimum} responses
               </p>
               <Integration me={me} id={c.id} title={c.title} />
               <button

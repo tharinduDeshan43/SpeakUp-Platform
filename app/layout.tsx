@@ -4,6 +4,7 @@ import "@fontsource/poppins/latin-600.css";
 import "@fontsource/poppins/latin-700.css";
 import "./style.css";
 import "./system.css";
+import "./survey.css";
 export default async function Layout({
   children,
 }: {

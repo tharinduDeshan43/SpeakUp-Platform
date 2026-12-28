@@ -1243,16 +1243,18 @@ export function Integration({ me, id, title }: any) {
   const { url, image } = d.data;
   return (
     <div className="card sharing">
-      <h2>{title || me.workspace?.formName || me.company}</h2>
+      <h2>
+        {title ? "Share questionnaire" : me.workspace?.formName || me.company}
+      </h2>
       <p>
         {title
-          ? "Share this anonymous questionnaire with the group."
+          ? "Everyone uses the same link or QR code."
           : "Raise a concern or follow up in your confidential mailbox."}
       </p>
       <img
         className="qr"
         src={image}
-        alt="QR code for the independent website"
+        alt={title ? "Survey QR code" : "QR code for the independent website"}
       />
       <a className="link" href={url} target="_blank" rel="noreferrer">
         {url}

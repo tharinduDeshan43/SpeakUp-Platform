@@ -1,4 +1,5 @@
 "use client";
+import { Questionnaire } from "./questionnaire";
 import { AccessLayout } from "./art";
 import { useEffect, useState } from "react";
 import { Questions } from "./form-fields";
@@ -505,79 +506,6 @@ function Site({ slug, form = "" }: { slug: string; form?: string }) {
           <LockKeyhole size={14} /> Powered by InTalent SpeakUp
         </small>
       )}
-    </main>
-  );
-}
-function Questionnaire({ slug, id }: { slug: string; id: string }) {
-  const { data, state } = useData("response", { slug, id }),
-    j = useJob(),
-    [done, set] = useState(false);
-  return (
-    <main className="narrow card">
-      {state}
-      {data && (
-        <>
-          <h1>{data.title}</h1>
-          {done ? (
-            <p className="success">Your feedback was received.</p>
-          ) : (
-            <form
-              onSubmit={(e) => {
-                const v = fd(e);
-                j.run(async () => {
-                  await api("response", {
-                    slug,
-                    id,
-                    ...(data.codesRequired ? { code: v.code } : {}),
-                    scores: data.questions.map((_: any, i: number) =>
-                      Number(v[i]),
-                    ),
-                  });
-                  set(true);
-                });
-              }}
-            >
-              <p>
-                Anonymous {data.type.toLowerCase()} · Results are shared only as
-                averages after closure with at least {data.minimum} submissions.
-                No name or contact details are collected. Use this link once.
-              </p>
-              {data.codesRequired && (
-                <Field
-                  label="Single-use participation code"
-                  name="code"
-                  autoComplete="off"
-                  maxLength={80}
-                />
-              )}
-              <strong>1 · Strongly disagree to 5 · Strongly agree</strong>
-              {data.questions.map((q: string, i: number) => (
-                <fieldset key={i}>
-                  <legend>{q}</legend>
-                  <div className="scale">
-                    {[1, 2, 3, 4, 5].map((n) => (
-                      <label key={n}>
-                        <input
-                          required
-                          type="radio"
-                          name={String(i)}
-                          value={n}
-                        />
-                        {n}
-                      </label>
-                    ))}
-                  </div>
-                </fieldset>
-              ))}
-              {j.feedback}
-              <Submit busy={j.busy}>Submit feedback</Submit>
-            </form>
-          )}
-        </>
-      )}
-      <a className="link" href={here("/" + slug)}>
-        Report misconduct separately
-      </a>
     </main>
   );
 }
