@@ -196,15 +196,19 @@ test("register, verify, resume a draft, test, publish and collect anonymous surv
     page.getByRole("link", { name: "Open reporting website" }),
   ).toHaveAttribute("href", extraLink);
   await click(page, "Share form");
-  await expect(page.getByRole("link", { name: extraLink })).toBeVisible();
+  await expect(
+    page.getByRole("link", { name: new URL(extraLink).pathname }),
+  ).toBeVisible();
   await click(page, "Reporting forms");
   await click(page, "Share Main form");
   await expect(
-    page.getByRole("link", { name: portal + "/" + slug, exact: true }),
+    page.getByRole("link", { name: "/" + slug, exact: true }),
   ).toBeVisible();
   await click(page, "Reporting forms");
   await click(page, "Share Site safety");
-  await expect(page.getByRole("link", { name: extraLink })).toBeVisible();
+  await expect(
+    page.getByRole("link", { name: new URL(extraLink).pathname }),
+  ).toBeVisible();
   const extra = await browser.newPage();
   await extra.goto(extraLink);
   await expect(extra.getByText("New Company · Site safety")).toBeVisible();

@@ -433,8 +433,8 @@ function Register({ o }: { o: Origins }) {
           minLength={3}
         />
         <small>
-          {o.portal}/{site || "your-company"} · Use this short name to sign in.
-          Lowercase letters, numbers and hyphens only.
+          Sign in with <strong>{site || "your-company"}</strong>. Lowercase
+          letters, numbers and hyphens only.
         </small>
         <div className="pair">
           <Field name="country" label="Country or jurisdiction" />
@@ -870,7 +870,7 @@ function FormChooser({
             the same after publication.
           </small>
           <small className="form-address">
-            {base}/form/{slug || "your-form"}
+            {new URL(base).pathname}/form/{slug || "your-form"}
           </small>
           <Check name="copy">
             Copy the current form’s questions and settings
@@ -1089,7 +1089,9 @@ function Setup({ me, reload, openTeam, o, adding }: any) {
               {subscriptionsEnabled ? " · " + w.plan : ""}
             </p>
             <p>
-              <span className="form-address">{publicLink}</span>
+              <span className="form-address">
+                {new URL(publicLink).pathname}
+              </span>
             </p>
           </>
         )}
@@ -1462,7 +1464,7 @@ export function Integration({ me, id, title }: any) {
         alt={title ? "Survey QR code" : "QR code for the independent website"}
       />
       <a className="link" href={url} target="_blank" rel="noreferrer">
-        {url}
+        {new URL(url).pathname}
       </a>
       <div className="flow">
         <button
@@ -1486,33 +1488,76 @@ export function Integration({ me, id, title }: any) {
       {!id && (
         <details>
           <summary>Website links and awareness email</summary>
-          {["Website", "Button", "Footer", "Intranet"].map((name, i) => (
-            <div key={name}>
-              <strong>{name}</strong>
-              <pre>
-                {'<a href="' +
-                  url +
-                  '" rel="noreferrer noopener" referrerpolicy="no-referrer" target="_blank"' +
-                  (i === 1
-                    ? ' style="background:#5134c0;color:white;padding:12px"'
-                    : "") +
-                  ">" +
-                  [
-                    "Report a concern",
-                    "Speak up",
-                    "Whistleblowing",
-                    "Confidential reporting",
-                  ][i] +
-                  "</a>"}
-              </pre>
-            </div>
-          ))}
+          <p>Copy an HTML link to add to your website or intranet.</p>
+          <div className="stack">
+            {["Website", "Button", "Footer", "Intranet"].map((name, i) => {
+              const caption = [
+                "Report a concern",
+                "Speak up",
+                "Whistleblowing",
+                "Confidential reporting",
+              ][i];
+              const markup =
+                '<a href="' +
+                url +
+                '" rel="noreferrer noopener" referrerpolicy="no-referrer" target="_blank"' +
+                (i === 1
+                  ? ' style="background:#5134c0;color:white;padding:12px"'
+                  : "") +
+                ">" +
+                caption +
+                "</a>";
+              return (
+                <div key={name} className="flow spread">
+                  <span>
+                    <strong>{name}</strong> · {caption}
+                  </span>
+                  <button
+                    type="button"
+                    className="outline"
+                    disabled={j.busy}
+                    onClick={() =>
+                      j.run(
+                        () => navigator.clipboard.writeText(markup),
+                        name + " HTML copied.",
+                      )
+                    }
+                  >
+                    <Copy size={16} />
+                    Copy {name.toLowerCase()} HTML
+                  </button>
+                </div>
+              );
+            })}
+          </div>
           <h3>Employee email</h3>
           <p>
-            Please use {url} to raise a concern or request a confidential
-            meeting. Use a safe device and keep your private mailbox details
-            somewhere secure.
+            Please use{" "}
+            <a className="link" href={url} target="_blank" rel="noreferrer">
+              the reporting form
+            </a>{" "}
+            to raise a concern or request a confidential meeting. Use a safe
+            device and keep your private mailbox details somewhere secure.
           </p>
+          <button
+            className="outline"
+            type="button"
+            disabled={j.busy}
+            onClick={() =>
+              j.run(
+                () =>
+                  navigator.clipboard.writeText(
+                    "Please use " +
+                      url +
+                      " to raise a concern or request a confidential meeting. Use a safe device and keep your private mailbox details somewhere secure.",
+                  ),
+                "Email text copied.",
+              )
+            }
+          >
+            <Copy size={16} />
+            Copy email text
+          </button>
         </details>
       )}
     </div>

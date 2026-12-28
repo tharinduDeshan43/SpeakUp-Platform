@@ -203,10 +203,9 @@ test("owner cannot see cases and can open the correct channel", async ({
   await expect(page.getByLabel(/Step .* of 13/)).toBeVisible();
   await button(page, "Menu").click();
   await button(page, "Share form").click();
-  await expect(page.getByRole("link", { name: site })).toHaveAttribute(
-    "href",
-    site,
-  );
+  await expect(
+    page.getByRole("link", { name: new URL(site).pathname }),
+  ).toHaveAttribute("href", site);
   await expect(page.getByRole("img")).toBeVisible();
   await button(page, "Sign out").click();
   await expect(button(page, "Request code")).toBeVisible();

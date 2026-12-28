@@ -195,6 +195,9 @@ try {
     await page.locator('[name="plan"],.testbar,.sandbox').count(),
     0,
   );
+  assert(
+    !(await page.locator("body").innerText()).includes(new URL(root).host),
+  );
   await page.goto(root + "/website");
   await page
     .getByText("Create a workspace", { exact: true })

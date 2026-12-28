@@ -304,8 +304,10 @@ export function Team({ me, initialRole, reload, onReturn }: TeamProps) {
           <ol className="verification-steps">
             <li>
               Keep the owner window open. Open{" "}
-              <b>{window.location.origin + surfaceRoot}</b> in a private window
-              for the member.
+              <a className="link" href={surfaceRoot || "/"}>
+                Company sign in
+              </a>{" "}
+              in a private window for the member.
             </li>
             <li>
               Enter company site <b>{me.site}</b> and the member’s work email.
