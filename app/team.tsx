@@ -95,179 +95,189 @@ export function Team({ me, initialRole, reload, onReturn }: TeamProps) {
   const busy = invite.busy || revoke.busy;
   const [showHelp, setShowHelp] = useState(false);
 
+  const [expanded, expand] = useState(!!choice);
   return (
     <>
-      <form
-        className="card"
-        onSubmit={(e) => {
-          const values = fd(e),
-            form = e.currentTarget;
-          if (!role) return;
-          invite.run(
-            async () => {
-              await api("manage", {
-                action: "invite",
-                name: values.name,
-                email: values.email,
-                aliases: values.aliases || "",
-                emailInvite: !!values.emailInvite,
-                role,
-                identity: !!values.identity,
-                reserve,
-                ...(role === "External" ? { expiry: values.expiry } : {}),
-              });
-              form.reset();
-              setReserve(false);
-              setOther("");
-              choose(
-                role !== "Intake" && intake === "Missing"
-                  ? "Intake"
-                  : (role !== "Independent" || reserve) &&
-                      independent === "Missing"
-                    ? "Independent"
-                    : "",
-              );
-              setShowHelp(true);
-              await reload();
-            },
-            values.emailInvite
-              ? "Member added. Invitation queued. They must sign in to verify their account."
-              : "Member added. They need to sign in once to verify their account.",
-          );
-        }}
-      >
-        <div className="flow spread">
-          <h2>Add a team member</h2>
-          <button
-            type="button"
-            className="outline"
-            disabled={busy}
-            onClick={onReturn}
-          >
-            <ArrowLeft size={16} />
-            Back to portal setup
-          </button>
-        </div>
-        <p>
-          To publish, choose two different people for Intake and Independent.
-          People can submit reports without joining the team.
-        </p>
-        <fieldset disabled={busy} className="stack">
-          <legend className="sr-only">Role</legend>
-          <div className="role-options">
-            {options.map(({ title, icon: Icon, description }) => (
-              <label className="role-option" key={title}>
-                <span className="row spread">
-                  <Icon size={21} aria-hidden="true" />
-                  <input
-                    type="radio"
-                    name="choice"
-                    value={title}
-                    required
-                    aria-label={title}
-                    aria-describedby={"duty-" + title.split(" ")[0]}
-                    checked={title === choice}
-                    onChange={() => {
-                      choose(title);
-                      setReserve(false);
-                      setOther("");
-                    }}
-                  />
-                </span>
-                <span className="flow">
-                  <strong>{title}</strong>
-                  {title !== "Other roles" && (
-                    <span
-                      className={
-                        status[title] === "Verified" ? "tag done" : "tag"
-                      }
-                    >
-                      {status[title]}
-                    </span>
-                  )}
-                </span>
-                <small id={"duty-" + title.split(" ")[0]}>{description}</small>
-              </label>
-            ))}
+      <div className="work-action">
+        <button className="outline" onClick={onReturn}>
+          <ArrowLeft size={16} />
+          Back to portal setup
+        </button>
+        <button
+          disabled={busy}
+          aria-expanded={expanded}
+          className={expanded ? "outline" : ""}
+          onClick={() => expand(!expanded)}
+        >
+          {expanded ? "Close invitation" : "Invite member"}
+        </button>
+      </div>
+      {expanded && (
+        <form
+          className="card"
+          onSubmit={(e) => {
+            const values = fd(e),
+              form = e.currentTarget;
+            if (!role) return;
+            invite.run(
+              async () => {
+                await api("manage", {
+                  action: "invite",
+                  name: values.name,
+                  email: values.email,
+                  aliases: values.aliases || "",
+                  emailInvite: !!values.emailInvite,
+                  role,
+                  identity: !!values.identity,
+                  reserve,
+                  ...(role === "External" ? { expiry: values.expiry } : {}),
+                });
+                form.reset();
+                setReserve(false);
+                setOther("");
+                choose(
+                  role !== "Intake" && intake === "Missing"
+                    ? "Intake"
+                    : (role !== "Independent" || reserve) &&
+                        independent === "Missing"
+                      ? "Independent"
+                      : "",
+                );
+                setShowHelp(true);
+                await reload();
+              },
+              values.emailInvite
+                ? "Member added. Invitation queued. They must sign in to verify their account."
+                : "Member added. They need to sign in once to verify their account.",
+            );
+          }}
+        >
+          <div className="flow spread">
+            <h2>Add a team member</h2>
           </div>
-          {choice === "Other roles" && (
-            <div>
-              <Field
-                label="Additional role"
-                name="otherRole"
-                value={other}
-                onChange={(e: React.ChangeEvent<HTMLSelectElement>) =>
-                  setOther(e.target.value as OtherRole | "")
-                }
-                options={[
-                  { id: "", name: "Choose a role" },
-                  ...otherRoles
-                    .filter(
-                      (role) =>
-                        subscriptionsEnabled ||
-                        !["Partner", "Finance"].includes(role),
-                    )
-                    .map((id) => ({ id, name: id })),
-                ]}
-              />
-              <p className="role-description" aria-live="polite">
-                {other && duties[other]}
-              </p>
+          <p>
+            To publish, choose two different people for Intake and Independent.
+            People can submit reports without joining the team.
+          </p>
+          <fieldset disabled={busy} className="stack">
+            <legend className="sr-only">Role</legend>
+            <div className="role-options">
+              {options.map(({ title, icon: Icon, description }) => (
+                <label className="role-option" key={title}>
+                  <span className="row spread">
+                    <Icon size={21} aria-hidden="true" />
+                    <input
+                      type="radio"
+                      name="choice"
+                      value={title}
+                      required
+                      aria-label={title}
+                      aria-describedby={"duty-" + title.split(" ")[0]}
+                      checked={title === choice}
+                      onChange={() => {
+                        choose(title);
+                        setReserve(false);
+                        setOther("");
+                      }}
+                    />
+                  </span>
+                  <span className="flow">
+                    <strong>{title}</strong>
+                    {title !== "Other roles" && (
+                      <span
+                        className={
+                          status[title] === "Verified" ? "tag done" : "tag"
+                        }
+                      >
+                        {status[title]}
+                      </span>
+                    )}
+                  </span>
+                  <small id={"duty-" + title.split(" ")[0]}>
+                    {description}
+                  </small>
+                </label>
+              ))}
             </div>
-          )}
-          <div className="pair">
-            <Field label="Full name" name="name" />
-            <Field name="email" type="email" label="Work email" />
-          </div>
-          {["Intake", "Independent", "Investigator", "External"].includes(
-            role,
-          ) && (
-            <Field
-              name="aliases"
-              optional
-              maxLength={300}
-              label="Other names for conflict checks (optional)"
-              placeholder="Up to five names, separated by commas"
-            />
-          )}
-          {role === "External" && (
-            <Field
-              name="expiry"
-              label="Access expires at midnight UTC"
-              type="date"
-            />
-          )}
-          {role === "Independent" && (
-            <details className="note">
-              <summary>Optional backup for conflicts</summary>
-              <Check checked={reserve} onChange={() => setReserve(!reserve)}>
-                Reserve for quarantined reports only
-              </Check>
-              <p>
-                Set up two verified reserves before an incident. If all regular
-                recipients are excluded, both reserves must accept before either
-                can view it. Reserves cannot view reporter identities and do not
-                count toward publication.
-              </p>
-            </details>
-          )}
-          {reserve && <strong>Independent reserve only</strong>}
-          {!reserve &&
-            ["Intake", "Independent", "Investigator"].includes(role) && (
-              <Check key={role} name="identity">
-                Allow this person to view the reporter’s identity on cases they
-                can access
-              </Check>
+            {choice === "Other roles" && (
+              <div>
+                <Field
+                  label="Additional role"
+                  name="otherRole"
+                  value={other}
+                  onChange={(e: React.ChangeEvent<HTMLSelectElement>) =>
+                    setOther(e.target.value as OtherRole | "")
+                  }
+                  options={[
+                    { id: "", name: "Choose a role" },
+                    ...otherRoles
+                      .filter(
+                        (role) =>
+                          subscriptionsEnabled ||
+                          !["Partner", "Finance"].includes(role),
+                      )
+                      .map((id) => ({ id, name: id })),
+                  ]}
+                />
+                <p className="role-description" aria-live="polite">
+                  {other && duties[other]}
+                </p>
+              </div>
             )}
-        </fieldset>
-        {me.invitationsEnabled && (
-          <Check name="emailInvite" defaultChecked>
-            Send sign-in instructions to this member by email
-          </Check>
-        )}
-        {invite.feedback}
-        <Submit busy={busy}>Add member</Submit>
-      </form>
+            <div className="pair">
+              <Field label="Full name" name="name" />
+              <Field name="email" type="email" label="Work email" />
+            </div>
+            {["Intake", "Independent", "Investigator", "External"].includes(
+              role,
+            ) && (
+              <Field
+                name="aliases"
+                optional
+                maxLength={300}
+                label="Other names for conflict checks (optional)"
+                placeholder="Up to five names, separated by commas"
+              />
+            )}
+            {role === "External" && (
+              <Field
+                name="expiry"
+                label="Access expires at midnight UTC"
+                type="date"
+              />
+            )}
+            {role === "Independent" && (
+              <details className="note">
+                <summary>Optional backup for conflicts</summary>
+                <Check checked={reserve} onChange={() => setReserve(!reserve)}>
+                  Reserve for quarantined reports only
+                </Check>
+                <p>
+                  Set up two verified reserves before an incident. If all
+                  regular recipients are excluded, both reserves must accept
+                  before either can view it. Reserves cannot view reporter
+                  identities and do not count toward publication.
+                </p>
+              </details>
+            )}
+            {reserve && <strong>Independent reserve only</strong>}
+            {!reserve &&
+              ["Intake", "Independent", "Investigator"].includes(role) && (
+                <Check key={role} name="identity">
+                  Allow this person to view the reporter’s identity on cases
+                  they can access
+                </Check>
+              )}
+          </fieldset>
+          {me.invitationsEnabled && (
+            <Check name="emailInvite" defaultChecked>
+              Send sign-in instructions to this member by email
+            </Check>
+          )}
+          {invite.feedback}
+          <Submit busy={busy}>Add member</Submit>
+        </form>
+      )}
       <div className="card">
         <h2>Authorised team</h2>
         {me.members.filter(

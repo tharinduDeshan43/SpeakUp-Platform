@@ -12,13 +12,27 @@ const origins = {
   market: base + "/website",
   staff: base + "/company",
   portal: base + "/report",
-  platform: base + "/intalent",
+  platform: base + "/platform",
 };
 const [section, ...path] = location.pathname
   .slice(previewRoot.length)
   .split("/")
   .filter(Boolean);
 const links = [
+  [
+    origins.staff,
+    "Company",
+    "Sign in with your work email to open your assigned tools.",
+    "Company sign in",
+    "company",
+  ],
+  [
+    origins.portal,
+    "Report a concern",
+    "Submit a report or follow up with your reference and key. No account needed.",
+    "Open reporting portal",
+    "report",
+  ],
   [
     origins.market,
     "Website",
@@ -27,22 +41,8 @@ const links = [
     "web",
   ],
   [
-    origins.staff,
-    "Company",
-    "Sign in to manage forms, your team and cases.",
-    "Company sign in",
-    "company",
-  ],
-  [
-    origins.portal,
-    "Report a concern",
-    "Submit a report or follow up on an existing one.",
-    "Open reporting portal",
-    "report",
-  ],
-  [
     origins.platform,
-    "InTalent",
+    "Platform",
     "Access platform operations and support requests.",
     "Operator sign in",
     "admin",
@@ -65,7 +65,10 @@ function Home() {
       </header>
       <main>
         <h1>Choose a workspace</h1>
-        <p>Where would you like to go?</p>
+        <p>
+          Choose what you want to do. Survey participants should use their
+          invitation link.
+        </p>
         <div className="launch-grid">
           {links.map(([href, title, hint, action, kind]) => (
             <a key={kind} href={href} className={kind}>
@@ -85,7 +88,7 @@ function Home() {
         </div>
       </main>
       <footer>
-        <span>InTalent Technologies</span>
+        <span>SpeakUp</span>
         <a href={origins.market + "/privacy"}>Privacy</a>
         <a href={origins.market + "/help"}>Support</a>
       </footer>
@@ -103,10 +106,10 @@ function Page() {
   if (
     (section === "company" &&
       (!path.length || path.join("/") === "register")) ||
-    (section === "intalent" && !path.length)
+    (section === "platform" && !path.length)
   )
     return (
-      <Staff path={path} platform={section === "intalent"} origins={origins} />
+      <Staff path={path} platform={section === "platform"} origins={origins} />
     );
   return (
     <main className="auth card">

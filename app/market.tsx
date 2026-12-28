@@ -227,7 +227,7 @@ export function Market({
               </div>
             ))}
           </div>
-          <small>© InTalent Technologies</small>
+          <small>© SpeakUp</small>
         </div>
       </footer>
     </div>
@@ -434,7 +434,7 @@ function Preview() {
     <div className="preview">
       <div className="screen">
         <aside>
-          <Logo compact />
+          <Logo />
           {[
             LayoutDashboard,
             Inbox,

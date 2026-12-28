@@ -30,9 +30,14 @@ if (!email || email === "your@email.invalid") {
 const inbox = new URL("../.local/mail/", import.meta.url);
 if (
   (!site || site === "abc-holdings") &&
-  ["owner@abc-holdings.invalid", "intake@abc-holdings.invalid"].includes(email) &&
+  ["owner@abc-holdings.invalid", "intake@abc-holdings.invalid"].includes(
+    email,
+  ) &&
   existsSync(new URL("../.local/resend-test.json", import.meta.url))
-) stop("Check the verified Resend test inbox for a new code. No local copy is issued.");
+)
+  stop(
+    "Check the verified Resend test inbox for a new code. No local copy is issued.",
+  );
 const missing =
   "No local code found. Check the company site address and work email, then click Request code and copy the new command.";
 if (!existsSync(inbox)) stop(missing);
@@ -64,6 +69,6 @@ const [address, code] = readFileSync(file, "utf8").split("\n");
 if (address !== email || !/^[0-9]{8}$/.test(code)) stop(missing);
 if (Date.now() - statSync(file).mtimeMs >= 600000)
   stop(
-    "The local code has expired. Click Change details or resend, then Request code.",
+    "The local code has expired. Click Resend code or change your details and select Request code.",
   );
 console.log(code);

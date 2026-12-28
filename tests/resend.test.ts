@@ -209,12 +209,12 @@ it("requires the verified email channel for both hosted surfaces, including non-
     const msg = JSON.parse(String(post.mock.lastCall?.[1].body));
     expect(msg.to).toEqual([config.to]);
     expect(msg.text).toContain(
-      site === "platform" ? "InTalent operations" : "company workspace",
+      site === "platform" ? "SpeakUp operations" : "company workspace",
     );
     const code = msg.text.match(/\d{8}/)[0];
     expect(msg.html).toContain(code);
     expect(msg.html).toContain(
-      site === "platform" ? "InTalent operations" : "company workspace",
+      site === "platform" ? "SpeakUp operations" : "company workspace",
     );
     setting.mockReturnValue(undefined);
     await expect(login(site, address, code)).rejects.toMatchObject({

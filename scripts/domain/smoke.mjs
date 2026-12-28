@@ -134,13 +134,13 @@ try {
   await page.getByText("Check the verified test inbox").waitFor();
   assert.equal(await page.getByText("12345678").count(), 0);
   assert.equal(await page.getByText("Copy command").count(), 0);
-  await page.getByRole("button", { name: "Change details or resend" }).click();
+  await page.getByRole("button", { name: "Change details" }).click();
   await page.getByLabel("Work email").fill("intake@abc-holdings.invalid");
   await page.getByRole("button", { name: "Request code" }).click();
   await page.getByText("Check the verified test inbox").waitFor();
   assert.equal(await page.locator("code").count(), 0);
   assert.equal(await page.getByText("Copy command").count(), 0);
-  await page.getByRole("button", { name: "Change details or resend" }).click();
+  await page.getByRole("button", { name: "Change details" }).click();
   await page.getByLabel("Work email").fill("member+qa@example.com");
   await page.getByRole("button", { name: "Request code" }).click();
   await page.getByText("Check your email", { exact: true }).waitFor();
@@ -152,7 +152,13 @@ try {
     0,
   );
   assert.equal(await page.locator("code").count(), 0);
-  await page.goto(root + "/intalent");
+  await page.goto(root + "/");
+  const operator = page.getByRole("link", {
+    name: /Platform.*Operator sign in/,
+  });
+  assert.equal(await operator.getAttribute("href"), root + "/platform");
+  await operator.click();
+  await page.waitForURL(root + "/platform");
   await page.getByRole("heading", { name: "Platform sign in" }).waitFor();
   await page.getByLabel("Work email").fill("platform@platform.invalid");
   await page.getByRole("button", { name: "Request code" }).click();

@@ -175,7 +175,7 @@ export async function service(
             "Default staff sign-in",
             process.env.PRIVATE_TEST_SOCKETS === "true"
               ? testInbox()
-                ? "Email OTP · Company and InTalent"
+                ? "Email OTP · Company and platform"
                 : "Email unavailable · Sign-in disabled"
               : localMail
                 ? "Local file and Mailpit capture"
@@ -299,6 +299,18 @@ export async function service(
           cases,
           tests,
           notices,
+          ...(m.role === "External" ? { accessEnds: m.expiry } : {}),
+          myTasks: await tx.entry.findMany({
+            where: {
+              tenant,
+              userId: m.id,
+              done: false,
+              due: { not: null },
+              ref: { in: [...cases, ...tests].map((c) => c.ref) },
+            },
+            select: { ref: true, kind: true, due: true },
+            orderBy: { due: "asc" },
+          }),
           ...(m.reserve ? { recovery: await recovery(tx, m) } : {}),
         };
       }

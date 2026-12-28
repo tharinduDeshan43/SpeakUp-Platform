@@ -12,9 +12,9 @@ export async function generateMetadata({ params }: Args): Promise<Metadata> {
   return {
     title:
       ((market && Object.hasOwn(pages, route) && pages[route]?.[0]) ||
-        "Confidential reporting") + " | InTalent SpeakUp",
+        "Confidential reporting") + " | SpeakUp",
     description:
-      "Receive concerns, manage investigations and follow up through a private mailbox with InTalent SpeakUp.",
+      "Receive concerns, manage investigations and follow up through a private mailbox with SpeakUp.",
     robots: { index: market, follow: market },
   };
 }

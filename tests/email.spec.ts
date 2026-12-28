@@ -23,6 +23,12 @@ test("emails fit narrow screens and work without remote images or scripts", asyn
   const activity = updateEmail("workspace", url);
   for (const message of [...codes, invite, activity, updateEmail("test")]) {
     await page.setContent(message.html);
+    await expect(
+      page
+        .locator("td")
+        .filter({ hasText: /^\s*SpeakUp\s*$/ })
+        .last(),
+    ).toBeVisible();
     await expect(page.getByRole("heading")).toBeVisible();
     expect(await page.locator("script,img,form,iframe").count()).toBe(0);
     if (codes.includes(message)) {

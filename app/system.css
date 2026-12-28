@@ -461,9 +461,6 @@ tr:hover td {
   font-size: 23px;
   align-self: start;
 }
-.rail > .logo small {
-  font-size: 11px;
-}
 .organization,
 .profile {
   display: flex;
@@ -572,149 +569,6 @@ tr:hover td {
 }
 .desk-heading button {
   flex: none;
-}
-.welcome {
-  position: relative;
-  isolation: isolate;
-  overflow: hidden;
-  border-radius: 18px;
-  background: linear-gradient(105deg, #39258c, #7151d8 58%, #b7a5ff);
-  color: white;
-}
-.welcome > svg {
-  position: absolute;
-  right: 0;
-  top: 0;
-  height: 100%;
-  width: min(62%, 550px);
-  mask-image: linear-gradient(to right, transparent, black 42%);
-  z-index: -1;
-}
-.welcome > div {
-  padding: 30px 34px;
-  width: 68%;
-}
-.welcome h2 {
-  font-size: clamp(23px, 2vw, 29px);
-  letter-spacing: -0.035em;
-}
-.welcome p {
-  color: #f0edff;
-  margin: 6px 0 20px;
-  font-size: 14px;
-}
-.welcome .outline {
-  background: white;
-  color: #482cb1;
-  border-color: #fff;
-  min-height: 42px;
-}
-dl.metrics {
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: 18px;
-  margin: 0;
-}
-dl.metrics > div {
-  padding: 22px 20px;
-  position: relative;
-  display: flex;
-  flex-direction: column;
-  justify-content: center;
-}
-dl.metrics dt {
-  color: var(--muted);
-  font-size: 13px;
-  font-weight: 500;
-}
-dl.metrics dd {
-  font-size: 30px;
-  font-weight: 600;
-  line-height: 1.18;
-  margin-top: 5px;
-  letter-spacing: -0.04em;
-  font-variant-numeric: tabular-nums;
-}
-dl.metrics :is(dt, dd) {
-  padding-inline-start: 66px;
-}
-dl.metrics .tile {
-  position: absolute;
-  inset-inline-start: 20px;
-  top: 50%;
-  transform: translateY(-50%);
-  width: 49px;
-  height: 49px;
-  border-radius: 14px;
-}
-dl.metrics > div:nth-child(2) .tile {
-  background: #e2f9f2;
-  color: #008564;
-}
-dl.metrics > div:nth-child(3) .tile {
-  background: #e7f0ff;
-  color: #2961cb;
-}
-.overview-grid {
-  display: grid;
-  grid-template-columns: minmax(0, 1.75fr) minmax(260px, 1fr);
-  gap: 20px;
-  align-items: start;
-}
-.overview-grid .card {
-  gap: 0;
-  padding: 23px 24px 12px;
-}
-.overview-grid h2 {
-  font-size: 18px;
-}
-.forms-table > .row,
-.shortcuts > h2 {
-  margin-bottom: 14px;
-}
-.form-row {
-  display: grid;
-  grid-template-columns: auto minmax(0, 1fr) auto auto;
-  align-items: center;
-  gap: 14px;
-  border-top: 1px solid var(--line);
-  padding: 17px 0;
-}
-.form-row small,
-.shortcuts small {
-  display: block;
-  font-weight: 400;
-  margin-top: 4px;
-}
-.form-row .outline {
-  min-height: 38px;
-  padding: 7px 12px;
-}
-.shortcuts button.plain {
-  width: 100%;
-  display: grid;
-  grid-template-columns: auto 1fr auto;
-  gap: 13px;
-  padding: 15px 8px;
-  text-align: start;
-  border-radius: 0;
-  border-top: 1px solid var(--line);
-  color: var(--ink);
-}
-.shortcuts button svg {
-  color: var(--purple);
-}
-.step-track {
-  display: flex;
-  gap: 5px;
-}
-.step-track span {
-  border-radius: 4px;
-  background: #e8eaf4;
-  flex: 1;
-  height: 5px;
-}
-.step-track .done {
-  background: #7252e7;
 }
 .step-actions {
   border-top: 1px solid var(--line);
@@ -998,25 +852,6 @@ summary svg,
   .desk-body {
     padding-inline: 24px;
   }
-  .overview-grid {
-    grid-template-columns: 1fr;
-  }
-  dl.metrics :is(dt, dd) {
-    padding-inline-start: 0;
-  }
-  dl.metrics .tile {
-    width: 36px;
-    height: 36px;
-    inset: auto 16px 16px auto;
-    transform: none;
-    border-radius: 10px;
-  }
-  dl.metrics > div {
-    padding: 16px;
-  }
-  dl.metrics {
-    gap: 12px;
-  }
 }
 @media (max-width: 900px) {
   .desk {
@@ -1128,56 +963,6 @@ summary svg,
     justify-content: center;
   }
 }
-@media (max-width: 740px) {
-  .case-table,
-  .case-table tbody {
-    display: block;
-  }
-  .case-table thead {
-    position: absolute;
-    width: 1px;
-    height: 1px;
-    overflow: hidden;
-    clip-path: inset(50%);
-  }
-  .case-table tbody tr {
-    display: block;
-    border-radius: 12px;
-    border: 1px solid var(--line);
-    padding: 6px 14px;
-  }
-  .case-table tr + tr {
-    margin-top: 12px;
-  }
-  .case-table td {
-    display: grid;
-    grid-template-columns: minmax(70px, 32%) minmax(0, 1fr);
-    align-items: center;
-    gap: 12px;
-    padding: 10px 0;
-    justify-items: start;
-  }
-  .case-table td::before {
-    content: attr(data-label);
-    font-size: 12px;
-    font-weight: 500;
-    color: var(--muted);
-  }
-  .case-table td:last-child {
-    border-bottom: 0;
-  }
-  .case-table td:first-child {
-    padding: 0;
-  }
-  .case-table .link {
-    padding-inline: 0;
-    min-height: 44px;
-    font-weight: 600;
-    max-width: 100%;
-    text-align: start;
-    color: var(--purple);
-  }
-}
 @media (max-width: 660px) {
   .page-head {
     padding: 17px 0;
@@ -1271,72 +1056,11 @@ summary svg,
   .desk-body > .stack {
     gap: 16px;
   }
-  .welcome > div {
-    padding: 22px;
-    width: 85%;
-  }
-  .welcome h2 {
-    font-size: 22px;
-  }
-  .welcome p {
-    margin-bottom: 16px;
-    font-size: 13px;
-  }
-  .welcome > svg {
-    width: 53%;
-    height: 69%;
-    top: auto;
-    bottom: 0;
-    mask-image: linear-gradient(to right, transparent, black 76%);
-  }
-  dl.metrics {
-    gap: 8px;
-  }
-  dl.metrics > div {
-    padding: 13px;
-    justify-content: flex-start;
-    border-radius: 12px;
-  }
-  dl.metrics .tile {
-    position: static;
-    display: grid;
-    margin-bottom: 9px;
-  }
-  dl.metrics dt {
-    font-size: 12px;
-    line-height: 1.45;
-    margin-bottom: 7px;
-  }
-  dl.metrics dd {
-    font-size: 24px;
-    margin-top: auto;
-  }
-  .overview-grid .card {
-    padding: 18px 16px 6px;
-  }
-  .form-row {
-    grid-template-columns: auto 1fr auto;
-    gap: 7px 11px;
-  }
-  .form-row .tag {
-    grid-column: 2;
-    grid-row: 2;
-    justify-self: start;
-    font-size: 11px;
-  }
-  .form-row .outline {
-    grid-column: 3;
-    grid-row: 1/3;
-    min-height: 43px;
-  }
   .step-actions button {
     flex: auto;
   }
   .step-actions button:not(.outline) {
     width: 100%;
-  }
-  .step-track {
-    gap: 3px;
   }
   .desk .form-picker .outline {
     min-height: 46px;
@@ -1380,8 +1104,7 @@ summary svg,
   }
 }
 @media print {
-  .rail,
-  .welcome > svg {
+  .rail {
     display: none;
   }
   .desk {

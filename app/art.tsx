@@ -268,7 +268,7 @@ export function AccessLayout({
           "Submit a concern or return to a previous report using your company’s form.",
         ],
         admin: [
-          "InTalent operations",
+          "SpeakUp operations",
           "Review incoming requests and check the status of platform services.",
         ],
       }[kind];

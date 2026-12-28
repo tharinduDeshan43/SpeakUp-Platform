@@ -1,8 +1,8 @@
 import { subscriptionsEnabled } from "../shared/features";
 export const pages: Record<string, string[]> = {
   about: [
-    "About InTalent",
-    "InTalent Technologies is building SpeakUp for organisations that need a confidential alternative to shared inboxes.",
+    "About SpeakUp",
+    "SpeakUp gives organisations a confidential way to receive reports and follow up without a shared inbox.",
     "Our focus is simple reporting for employees and accountable follow-up for the people entrusted with a case.",
   ],
   product: [
@@ -97,7 +97,7 @@ export const pages: Record<string, string[]> = {
   partners: [
     "Partner programme",
     "Interested in helping organisations set up confidential channels?",
-    "Register your interest with InTalent. A commercial role does not grant access to client cases.",
+    "Register your interest in partnering with SpeakUp. A commercial role does not grant access to client cases.",
   ],
   partner: [
     "Become a partner",

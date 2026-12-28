@@ -1,75 +1,28 @@
 "use client";
 import {
-  ArrowUpRight,
   ArrowRight,
-  CheckCircle2,
   FileText,
   Users,
+  Link2,
+  Plus,
   ClipboardCheck,
-  Files,
-  Inbox,
-  UserCheck,
-  Clock3,
   PencilLine,
-  type LucideIcon,
 } from "lucide-react";
-
+import { useState } from "react";
 export const tabHelp: Record<string, string> = {
-  "Portal setup": "Create, test and publish your reporting forms.",
-  Team: "Invite team members and manage their access.",
-  Readiness: "Check the setup of your selected reporting form.",
-  Integration: "Share your published form with a link or QR code.",
-  Cases: "Review reports and track your assignments.",
-  Feedback: "Manage surveys and review responses.",
-  Operations: "Manage support requests and review platform services.",
-  Ethics: "Access your company’s ethics tools.",
+  "Portal setup": "Select a form and continue from its last saved step.",
+  Team: "Manage invitations, reporting routes and team access.",
+  Readiness: "Check what’s ready for the selected form.",
+  Integration: "Share the published version by link or QR code.",
+  Feedback: "Manage anonymous surveys and view eligible results after closure.",
+  Operations: "Review new enquiries and track resolved requests.",
+  Ethics: "Complete training, read policies and track named declarations.",
 };
-
-type Metric = [string, number, LucideIcon];
-export function Metrics({ items }: { items: Metric[] }) {
-  return (
-    <dl className="metrics">
-      {items.map(([label, value, Icon]) => (
-        <div key={label}>
-          <dt>
-            <span className="tile">
-              <Icon size={21} />
-            </span>
-            {label}
-          </dt>
-          <dd>{value.toLocaleString("en-US")}</dd>
-        </div>
-      ))}
-    </dl>
-  );
-}
-
-export function CaseMetrics({
-  items,
-  id,
-}: {
-  items: { owner?: string; stage: string }[];
-  id: string;
-}) {
-  return (
-    <Metrics
-      items={[
-        ["Total cases", items.length, Inbox],
-        [
-          "My assignments",
-          items.filter((r) => r.owner === id).length,
-          UserCheck,
-        ],
-        ["Unassigned", items.filter((r) => !r.owner).length, Clock3],
-      ]}
-    />
-  );
-}
-
 type FormRow = { name: string; slug: string; version: number };
 type MemberRow = { active: boolean; verified: boolean; expiry: string | null };
 export function Overview({
   me,
+  create,
   select,
   edit,
   busy,
@@ -82,7 +35,8 @@ export function Overview({
     site: string;
   };
   select: (tab: string) => void;
-  edit: (slug: string) => void;
+  edit: (slug: string, destination: "Portal setup" | "Integration") => void;
+  create: () => void;
   busy: boolean;
 }) {
   const live = me.forms.filter((f) => f.version).length;
@@ -91,82 +45,51 @@ export function Overview({
   );
   const verified = members.filter((m) => m.verified).length;
   const pending = members.length - verified;
+  const [filter, set] = useState("All");
+  const [query, search] = useState("");
+  const forms = me.forms.filter(
+    (f) =>
+      (filter === "All" ||
+        (filter === "Published" ? !!f.version : !f.version)) &&
+      (f.name + " " + f.slug)
+        .toLowerCase()
+        .includes(query.trim().toLowerCase()),
+  );
   return (
     <>
-      <div className="welcome">
-        <svg
-          viewBox="0 0 540 200"
-          preserveAspectRatio="xMaxYMax slice"
-          aria-hidden="true"
-        >
-          <circle cx="375" cy="105" r="72" fill="#ffdfbc" />
-          {[88, 110, 135, 164].map((r) => (
-            <circle
-              key={r}
-              cx="375"
-              cy="105"
-              r={r}
-              fill="none"
-              stroke="#fff"
-              opacity=".19"
-            />
-          ))}
-          <path
-            d="M0 124L110 47L195 105L245 74L333 124L460 59L540 92V200H0Z"
-            fill="#c4acff"
-          />
-          <path
-            d="M0 60L100 110L180 72L313 143L435 99L540 50V200H0Z"
-            fill="#9873ef"
-          />
-          <path
-            d="M0 80L143 121L184 114L335 171L540 81V200H0Z"
-            fill="#7350d7"
-          />
-          <path
-            d="M0 60L120 105L214 161L278 178L342 162L435 151L540 119V200H0Z"
-            fill="#5230b3"
-          />
-          <path d="M0 150L114 96L268 172L390 200H0Z" fill="#432594" />
-          <path
-            d="m408 39 7 3 8 -5m12 15 5 2 6 -4m-66 10 5 2 6 -4"
-            fill="none"
-            stroke="#452582"
-            strokeWidth="2"
-            strokeLinecap="round"
-          />
-        </svg>
-        <div>
-          <h2>Welcome, {me.name.split(" ")[0]}</h2>
-          <p>
-            {live
-              ? "Your reporting portal is live."
-              : "Get your reporting portal ready to share."}
-          </p>
-          <button className="outline" onClick={() => select("Portal setup")}>
-            Manage forms
-            <ArrowRight size={16} />
-          </button>
-        </div>
+      <div className="work-action">
+        <p>
+          {live} published · {me.forms.length - live} in draft
+        </p>
+        <button onClick={create} disabled={busy}>
+          <Plus size={18} />
+          New form
+        </button>
       </div>
-      <Metrics
-        items={[
-          ["Reporting forms", me.forms.length, Files],
-          ["Published forms", live, CheckCircle2],
-          ["Verified members", verified, Users],
-        ]}
-      />
-      <div className="overview-grid">
-        <div className="card forms-table">
-          <div className="row spread">
-            <h2>Reporting forms</h2>
-            <span className="tag">
-              {me.forms.length - live} draft
-              {me.forms.length - live === 1 ? "" : "s"}
-            </span>
+      <div className="work-grid">
+        <section className="sheet">
+          <div className="sheet-tools">
+            <div className="segments" role="group" aria-label="Form status">
+              {["All", "Published", "Drafts"].map((x) => (
+                <button
+                  key={x}
+                  aria-pressed={filter === x}
+                  onClick={() => set(x)}
+                >
+                  {x}
+                </button>
+              ))}
+            </div>
+            <input
+              type="search"
+              aria-label="Search forms"
+              placeholder="Search forms"
+              value={query}
+              onChange={(e) => search(e.target.value)}
+            />
           </div>
-          {me.forms.map((f) => (
-            <div key={f.slug} className="form-row">
+          {forms.map((f) => (
+            <article key={f.slug} className="form-line">
               <span className="tile">
                 <FileText size={19} />
               </span>
@@ -180,52 +103,79 @@ export function Overview({
               <span className={f.version ? "tag live" : "tag draft"}>
                 {f.version ? "Published" : "Draft"}
               </span>
+              <div className="row">
+                {f.version > 0 && (
+                  <button
+                    className="plain link"
+                    aria-label={"Share " + f.name}
+                    disabled={busy}
+                    onClick={() => edit(f.slug, "Integration")}
+                  >
+                    <Link2 size={16} />
+                    Share
+                  </button>
+                )}
+                <button
+                  className="outline"
+                  disabled={busy}
+                  aria-label={(f.version ? "Edit " : "Resume ") + f.name}
+                  onClick={() => edit(f.slug, "Portal setup")}
+                >
+                  <PencilLine size={15} />
+                  {f.version ? "Edit" : "Resume"}
+                </button>
+              </div>
+            </article>
+          ))}
+          {!forms.length && (
+            <div className="empty-state">
+              No matching forms.
               <button
                 className="outline"
-                disabled={busy}
-                aria-label={"Edit " + f.name}
-                onClick={() => edit(f.slug)}
+                onClick={() => {
+                  search("");
+                  set("All");
+                }}
               >
-                <PencilLine size={16} />
-                Edit
+                Clear filters
               </button>
             </div>
-          ))}
-        </div>
-        <div className="card shortcuts">
-          <h2>Quick actions</h2>
-          <button
-            className="plain"
-            onClick={() => {
-              select("Team");
-              window.scrollTo(0, 0);
-            }}
-          >
-            <Users size={19} />
-            <span>
-              Manage team
-              <small>
-                {pending
-                  ? pending + " awaiting verification"
-                  : "View members and roles"}
-              </small>
-            </span>
-            <ArrowUpRight size={17} />
-          </button>
-          <button
-            className="plain"
-            onClick={() => {
-              select("Readiness");
-              window.scrollTo(0, 0);
-            }}
-          >
-            <ClipboardCheck size={19} />
-            <span>
-              Review readiness
-              <small>{me.forms.find((f) => f.slug === me.form)?.name}</small>
-            </span>
-            <ArrowUpRight size={17} />
-          </button>
+          )}
+        </section>
+        <div className="work-side">
+          <section className="card tint">
+            <h2>
+              <Users size={18} />
+              Team access
+            </h2>
+            <div className="row spread">
+              <span>Verified members</span>
+              <strong>{verified}</strong>
+            </div>
+            <progress
+              aria-label="Verified members"
+              max={members.length || 1}
+              value={verified}
+            />
+            <p>
+              {pending
+                ? pending + " awaiting verification"
+                : "Everyone with active access is verified."}
+            </p>
+            <button className="plain link" onClick={() => select("Team")}>
+              Manage team <ArrowRight size={16} />
+            </button>
+          </section>
+          <section className="card">
+            <h2>
+              <ClipboardCheck size={18} />
+              Setup checks
+            </h2>
+            <p>{me.forms.find((f) => f.slug === me.form)?.name}</p>
+            <button className="outline" onClick={() => select("Readiness")}>
+              Check readiness <ArrowRight size={16} />
+            </button>
+          </section>
         </div>
       </div>
     </>

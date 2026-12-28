@@ -1,6 +1,16 @@
 "use client";
-import { Download, Inbox, Bell, RotateCcw } from "lucide-react";
-import { CaseMetrics } from "./dashboard";
+import {
+  Download,
+  Inbox,
+  Bell,
+  RotateCcw,
+  ChevronRight,
+  ArrowRight,
+  Clock3,
+  MessageCircle,
+  LockKeyhole,
+  Search,
+} from "lucide-react";
 import { useState } from "react";
 import {
   api,
@@ -17,6 +27,41 @@ import {
 } from "./ui";
 import { Stats } from "./market";
 import { tracked } from "../shared/actions";
+function actionFor(c: any, senior: boolean, task?: { kind: string }) {
+  if (c.stage === "Closed") return "View history";
+  if (task) return "Complete " + task.kind.toLowerCase();
+  if (!senior)
+    return c.stage === "Assigned"
+      ? "Start investigation"
+      : c.stage === "Under Investigation"
+        ? "Record findings"
+        : c.stage === "Awaiting Information"
+          ? "Check for replies"
+          : "Review activity";
+  return (
+    (
+      {
+        Received: "Acknowledge report",
+        Reopened: "Review report",
+        "Initial Review": "Begin triage",
+        Triage: c.owner ? "Confirm assignment" : "Assign handler",
+        Assigned: "Start investigation",
+        "Under Investigation": "Review progress",
+        "Awaiting Information": "Check for replies",
+        "Decision Review": "Review decision",
+        Resolved: "Send closure feedback",
+      } as Record<string, string>
+    )[c.stage] || "View case"
+  );
+}
+const assignmentFilters = ["All assignments", "Assigned to me", "Unassigned"];
+const targetDate = (value: string) =>
+  new Date(value).toLocaleDateString(undefined, {
+    month: "short",
+    day: "numeric",
+    year: "numeric",
+    timeZone: "UTC",
+  });
 export function Cases({ me, reload }: any) {
   const [ref, select] = useState(""),
     [search, filter] = useState(""),
@@ -24,24 +69,63 @@ export function Cases({ me, reload }: any) {
     [status, show] = useState("All statuses"),
     [assignment, assign] = useState("All assignments"),
     j = useJob();
-  const rows = (test ? me.tests : me.cases).filter(
-    (c: any) =>
-      (status === "All statuses" || status === c.stage) &&
-      (assignment === "All assignments" ||
-        (assignment === "Assigned to me" ? c.owner === me.id : !c.owner)) &&
-      [c.ref, c.category, c.severity, c.stage, c.form]
-        .join(" ")
-        .toLowerCase()
-        .includes(search.trim().toLowerCase()),
-  );
+  const senior = ["Intake", "Independent"].includes(me.role);
+  const queue = test ? me.tests : me.cases;
+  const tasks = new Map<string, { due: string; kind: string }>();
+  const refs = new Set(queue.map((c: any) => c.ref));
+  for (const task of me.myTasks || [])
+    if (refs.has(task.ref) && !tasks.has(task.ref)) tasks.set(task.ref, task);
+  const target = (c: any) =>
+    c.stage === "Closed"
+      ? null
+      : tasks.get(c.ref)?.due || (c.acknowledged ? c.feedbackDue : c.ackDue);
+  const dueTime = (c: any) => Date.parse(target(c)) || Infinity;
+  const now = new Date(),
+    tomorrow = Date.UTC(
+      now.getUTCFullYear(),
+      now.getUTCMonth(),
+      now.getUTCDate() + 1,
+    );
+  const open = queue.filter((c: any) => c.stage !== "Closed");
+  const urgent = open.filter((c: any) => dueTime(c) < +tomorrow);
+  const rows = queue
+    .filter(
+      (c: any) =>
+        (status === "All statuses" || status === c.stage) &&
+        (assignment === "All assignments" ||
+          (assignment === "Assigned to me" ? c.owner === me.id : !c.owner)) &&
+        [c.ref, c.category, c.severity, c.stage, c.form]
+          .join(" ")
+          .toLowerCase()
+          .includes(search.trim().toLowerCase()),
+    )
+    .sort((a: any, b: any) => dueTime(a) - dueTime(b));
+  const next = rows.find((c: any) => c.stage !== "Closed");
+  const view = (id: string) => {
+    select(id);
+    window.scrollTo(0, 0);
+  };
+  const clear = () => {
+    show("All statuses");
+    assign("All assignments");
+    filter("");
+  };
+  const filtered =
+    search || assignment !== "All assignments" || status !== "All statuses";
   const back = async () => {
     select("");
+    window.scrollTo(0, 0);
     await reload();
   };
   if (ref) return <CaseView me={me} refId={ref} back={back} />;
   return (
     <>
-      <CaseMetrics items={test ? me.tests : me.cases} id={me.id} />
+      {me.accessEnds && (
+        <p className="note">
+          Your external access ends {date(me.accessEnds)}. Only cases shared
+          with you are shown.
+        </p>
+      )}
       {!!me.recovery?.length && !test && (
         <section className="card">
           <h2>Independent reserve review</h2>
@@ -75,154 +159,188 @@ export function Cases({ me, reload }: any) {
           ))}
         </section>
       )}
-      <div className="card">
-        <div className="flow spread">
-          <Check
-            checked={test}
-            onChange={() => {
-              set(!test);
-              assign("All assignments");
-              show("All statuses");
-            }}
-          >
-            Show test reports only
-          </Check>
-          {["Intake", "Independent"].includes(me.role) && !test && (
-            <button
-              className="outline"
-              disabled={j.busy}
-              onClick={() =>
-                confirm("Export all authorised live records to this device?") &&
-                j.run(async () => {
-                  const records = await api("register-export");
-                  csv("register", records);
-                })
-              }
+      <div className="work-action">
+        <p>
+          {test
+            ? "Test reports only"
+            : open.length +
+              " open · " +
+              urgent.length +
+              " due today or overdue (UTC)"}
+          {!test &&
+            me.role === "Investigator" &&
+            " · " + tasks.size + " with tasks for you"}
+        </p>
+        {next && (
+          <button onClick={() => view(next.ref)}>
+            {test
+              ? "Review next test"
+              : me.role === "Investigator"
+                ? "Open next investigation"
+                : "Review next case"}{" "}
+            <ArrowRight size={17} />
+          </button>
+        )}
+      </div>
+      {j.feedback}
+      <div className="work-grid">
+        <div className="work-list">
+          <section className="sheet">
+            <div className="sheet-tools">
+              <div className="segments" role="group" aria-label="Assignment">
+                {assignmentFilters.map((name, i) => (
+                  <button
+                    key={name}
+                    aria-pressed={assignment === name}
+                    onClick={() => assign(name)}
+                  >
+                    {i ? name : "All"}
+                  </button>
+                ))}
+              </div>
+              <label className="quick-find">
+                <Search size={16} />
+                <input
+                  type="search"
+                  placeholder="Search cases"
+                  aria-label="Search"
+                  value={search}
+                  onChange={(e) => filter(e.target.value)}
+                />
+              </label>
+              <select
+                aria-label="Status"
+                value={status}
+                onChange={(e) => show(e.target.value)}
+              >
+                <option>All statuses</option>
+                {[...new Set<string>(queue.map((c: any) => c.stage))].map(
+                  (stage) => (
+                    <option key={stage}>{stage}</option>
+                  ),
+                )}
+              </select>
+            </div>
+            {rows.length ? (
+              <table className="queue">
+                <thead>
+                  <tr>
+                    <th>Case</th>
+                    <th>Next action</th>
+                    <th aria-sort="ascending">Target ↑</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {rows.map((c: any) => {
+                    const due = target(c),
+                      late = dueTime(c) < +now,
+                      soon = dueTime(c) < +tomorrow;
+                    return (
+                      <tr key={c.ref}>
+                        <td>
+                          <button
+                            className="plain case-open"
+                            aria-label={c.ref}
+                            onClick={() => view(c.ref)}
+                          >
+                            <strong>{c.category}</strong>
+                            <small>{c.ref}</small>
+                          </button>
+                          <small>
+                            {c.severity}
+                            {c.form && " · " + c.form}
+                          </small>
+                        </td>
+                        <td>
+                          <strong>
+                            {actionFor(c, senior, tasks.get(c.ref))}
+                          </strong>
+                          <small>
+                            {c.stage} ·{" "}
+                            {c.owner === me.id
+                              ? "Assigned to me"
+                              : c.owner
+                                ? "Assigned"
+                                : "Unassigned"}
+                          </small>
+                        </td>
+                        <td>
+                          <span
+                            className={
+                              "due-tag" + (late ? " late" : soon ? " soon" : "")
+                            }
+                          >
+                            {!due
+                              ? "Closed"
+                              : late
+                                ? "Overdue"
+                                : soon
+                                  ? "Today"
+                                  : targetDate(due)}
+                          </span>
+                          {due && soon && <small>{targetDate(due)}</small>}
+                          <ChevronRight size={16} />
+                        </td>
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
+            ) : (
+              <div className="empty-state">
+                <span className="tile">
+                  <Inbox size={23} />
+                </span>
+                <p>
+                  {filtered
+                    ? "No accessible cases match this view."
+                    : test
+                      ? "No test reports yet."
+                      : senior
+                        ? "There are no reports in this queue."
+                        : "Cases shared with you will appear here."}
+                </p>
+                {filtered && (
+                  <button className="outline" onClick={clear}>
+                    <RotateCcw size={16} />
+                    Clear filters
+                  </button>
+                )}
+              </div>
+            )}
+          </section>
+          <div className="queue-tools">
+            <Check
+              checked={test}
+              onChange={() => {
+                set(!test);
+                clear();
+              }}
             >
-              <Download size={16} />
-              Export register
-            </button>
-          )}
-        </div>
-        <div className="columns">
-          <Field
-            label="Assignment"
-            value={assignment}
-            onChange={(e: any) => assign(e.target.value)}
-            options={["All assignments", "Assigned to me", "Unassigned"]}
-          />
-          <Field
-            label="Search"
-            optional
-            placeholder="Reference, category, severity"
-            value={search}
-            onChange={(e: any) => filter(e.target.value)}
-          />
-          <Field
-            label="Status"
-            value={status}
-            options={[
-              "All statuses",
-              ...new Set((test ? me.tests : me.cases).map((c: any) => c.stage)),
-            ]}
-            onChange={(e: any) => show(e.target.value)}
-          />
-        </div>
-        {j.feedback}
-        {rows.length ? (
-          <div className="scroll">
-            <table className="case-table">
-              <thead>
-                <tr>
-                  <th>Reference</th>
-                  <th>Category</th>
-                  <th>Status</th>
-                  <th>Internal target</th>
-                </tr>
-              </thead>
-              <tbody>
-                {rows.map((c: any) => {
-                  const due = c.acknowledged ? c.feedbackDue : c.ackDue;
-                  return (
-                    <tr key={c.ref}>
-                      <td data-label="Reference">
-                        <button
-                          className="plain link"
-                          onClick={() => select(c.ref)}
-                        >
-                          {c.ref}
-                        </button>
-                      </td>
-                      <td data-label="Category">
-                        {c.category} · {c.severity}
-                        {c.form && " · " + c.form}
-                      </td>
-                      <td data-label="Status">
-                        <span
-                          className={
-                            ["Closed", "Resolved"].includes(c.stage)
-                              ? "tag live"
-                              : "tag"
-                          }
-                        >
-                          {c.stage}
-                        </span>
-                      </td>
-                      <td data-label="Internal target">
-                        {c.stage === "Closed"
-                          ? "Closed"
-                          : (Date.parse(due) < Date.now() ? "Overdue · " : "") +
-                            date(due)}
-                      </td>
-                    </tr>
-                  );
-                })}
-              </tbody>
-            </table>
-          </div>
-        ) : (
-          <div className="empty-state">
-            <span className="tile">
-              <Inbox size={23} />
-            </span>
-            <p>No accessible cases match this view.</p>
-            {(search ||
-              assignment !== "All assignments" ||
-              status !== "All statuses") && (
+              Show test reports only
+            </Check>
+            {["Intake", "Independent"].includes(me.role) && !test && (
               <button
                 className="outline"
-                onClick={() => {
-                  filter("");
-                  assign("All assignments");
-                  show("All statuses");
-                }}
+                disabled={j.busy}
+                onClick={() =>
+                  confirm(
+                    "Export all authorised live records to this device?",
+                  ) &&
+                  j.run(async () => {
+                    const records = await api("register-export");
+                    csv("register", records);
+                  })
+                }
               >
-                <RotateCcw size={16} />
-                Clear filters
+                <Download size={16} />
+                Export register
               </button>
             )}
           </div>
-        )}
-      </div>
-      {!test && (
-        <>
-          <details className="card">
-            <summary>
-              <Bell size={16} />
-              Notifications ({me.notices.length})
-            </summary>
-            {me.notices.map((n: any, i: number) => (
-              <p key={i}>
-                {date(n.created)} · {n.kind} ·{" "}
-                <button className="plain link" onClick={() => select(n.ref)}>
-                  {n.ref}
-                </button>
-              </p>
-            ))}
-          </details>
-          {rows.length > 0 && (
-            <div>
-              <h2>Matching cases · last 12 weeks</h2>
+          {!test && rows.length > 0 && (
+            <details className="card">
+              <summary>Case trends · last 12 weeks</summary>{" "}
               <Stats
                 rows={rows
                   .map((c: any) => ({
@@ -235,10 +353,52 @@ export function Cases({ me, reload }: any) {
                   }))
                   .filter((c: any) => c.day >= 0)}
               />
-            </div>
+            </details>
           )}
-        </>
-      )}
+        </div>
+        <div className="work-side">
+          <section className="card tint">
+            <h2>
+              <Clock3 size={18} />
+              Internal targets
+            </h2>
+            <strong className="count-big">
+              {urgent.length} <small>of {open.length} open</small>
+            </strong>
+            <progress
+              aria-label="Due today or overdue"
+              value={urgent.length}
+              max={open.length || 1}
+            />
+            <p>
+              {urgent.length
+                ? "Due today or already overdue."
+                : "Nothing due today or overdue."}
+            </p>
+            <small>
+              Targets use UTC. Your own tasks take priority over the case
+              target.
+            </small>
+          </section>
+          {!test && (
+            <section className="card alerts">
+              <h2>
+                <Bell size={18} />
+                Notifications
+              </h2>
+              {!me.notices.length && <p>No notifications yet.</p>}
+              {me.notices.map((n: any, i: number) => (
+                <button className="plain" key={i} onClick={() => view(n.ref)}>
+                  <span>{n.kind}</span>
+                  <small>
+                    {n.ref} · {date(n.created)}
+                  </small>
+                </button>
+              ))}
+            </section>
+          )}
+        </div>
+      </div>
     </>
   );
 }
@@ -246,7 +406,10 @@ function CaseView({ me, refId, back }: any) {
   const d = useData("case", { action: "detail", ref: refId }),
     j = useJob(),
     [kind, choose] = useState("Internal note"),
+    [audience, compose] = useState<"team" | "reporter">("team"),
+    [drafts, writeDraft] = useState({ team: "", reporter: "" }),
     [identity, reveal] = useState("");
+  const reply = audience === "reporter";
   const c = d.data;
   const send = (action: string, b: any = {}) =>
     api("case", { ...b, ref: refId, action });
@@ -278,16 +441,32 @@ function CaseView({ me, refId, back }: any) {
   const openWork = c.entries.filter(
     (x: any) => tracked.includes(x.kind) && !x.done,
   );
+  const myWork = openWork
+    .filter((x: any) => x.userId === me.id)
+    .sort((a: any, b: any) => Date.parse(a.due) - Date.parse(b.due));
   return (
     <>
-      <button className="plain" onClick={back}>
-        ← All cases
-      </button>
+      <div className="flow spread">
+        <button className="plain link" onClick={back}>
+          ← All cases
+        </button>
+        <button
+          disabled={j.busy}
+          className="plain danger"
+          onClick={() =>
+            confirm(
+              "Recuse this case? This may permanently restrict access.",
+            ) && j.run(() => change("Recuse"))
+          }
+        >
+          Recuse
+        </button>
+      </div>
       <div className="toolbar">
         {d.state}
         {j.feedback}
       </div>
-      <div className="card">
+      <div className="card case-header">
         <div className="flow">
           <h2>{c.ref}</h2>
           <span className="tag">{c.stage}</span>
@@ -299,15 +478,128 @@ function CaseView({ me, refId, back }: any) {
           {c.form && " · " + c.form}
           {c.test ? " · Test" : ""}
         </strong>
-        <p>
-          {date(c.submitted)} · Acknowledge by {date(c.ackDue)} · Feedback by{" "}
-          {date(c.feedbackDue)}
-        </p>
-        <p>
+        <small>
           Assigned to{" "}
-          {c.people.find((u: any) => u.id === c.owner)?.name || "nobody"}{" "}
-          {c.third && "· Third-party report"}{" "}
-          {c.meeting && "· Confidential meeting requested"}
+          {c.people.find((u: any) => u.id === c.owner)?.name || "nobody"}
+          {c.third && " · Third-party report"}
+          {c.meeting && " · Confidential meeting requested"}
+        </small>
+      </div>
+      <div className="card next-step">
+        <div className="flow spread">
+          <h2>Next step</h2>
+          {c.stage !== "Closed" && (
+            <span className="tag">
+              {c.acknowledged
+                ? "Feedback by (UTC) " + targetDate(c.feedbackDue)
+                : "Acknowledge by (UTC) " + targetDate(c.ackDue)}
+            </span>
+          )}
+        </div>
+        {!!openWork.length && (
+          <p>
+            Complete {openWork.length} open{" "}
+            {openWork.length === 1 ? "item" : "items"} before decision,
+            resolution or closure.
+          </p>
+        )}
+        {myWork.length > 0 && (
+          <button
+            className="outline"
+            onClick={() =>
+              document.getElementById("activity-" + myWork[0].id)?.focus()
+            }
+          >
+            Your {myWork[0].kind.toLowerCase()} · due{" "}
+            {targetDate(myWork[0].due)} UTC <ArrowRight size={16} />
+          </button>
+        )}
+        {c.stage === "Decision Review" && c.decisionBy === me.id && (
+          <p>
+            Another authorised officer must approve your findings.{" "}
+            {c.senior &&
+              (reviewers.length
+                ? "Request a review below if needed."
+                : "Ask the owner to verify another eligible officer.")}
+          </p>
+        )}
+        {c.next
+          .filter(
+            (s: string) =>
+              c.senior ||
+              [
+                "Under Investigation",
+                "Awaiting Information",
+                "Decision Review",
+              ].includes(s),
+          )
+          .map((stage: string) => {
+            if (stage === "Resolved" && c.decisionBy === me.id) return null;
+            const returning =
+              stage === "Under Investigation" && c.stage === "Decision Review";
+            if (returning && (!c.senior || c.decisionBy === me.id)) return null;
+            if (
+              openWork.length &&
+              ["Decision Review", "Resolved", "Closed"].includes(stage)
+            )
+              return null;
+            const prompt = returning
+              ? "Changes required before approval (internal)"
+              : stage === "Initial Review" && !c.acknowledged
+                ? "Acknowledgement to reporter"
+                : (
+                    {
+                      Closed: "Closure feedback to reporter",
+                      Resolved: "Internal approval rationale",
+                      Reopened: "Reason to reopen",
+                      "Decision Review": "Findings",
+                    } as any
+                  )[stage];
+            return (
+              <form
+                key={stage}
+                onSubmit={(e) => {
+                  const v = fd(e);
+                  if (
+                    ["Resolved", "Closed", "Reopened"].includes(stage) &&
+                    !confirm("Confirm transition to " + stage + "?")
+                  )
+                    return;
+                  j.run(() => change("Transition", { ...v, stage }));
+                }}
+              >
+                {stage === "Decision Review" && (
+                  <Field
+                    name="outcome"
+                    label="Outcome"
+                    options={[
+                      "Substantiated",
+                      "Unsubstantiated",
+                      "Inconclusive",
+                      "Referred",
+                      "Out of scope",
+                    ]}
+                  />
+                )}
+                {prompt && <Field label={prompt} name="text" area />}
+                <Submit busy={j.busy}>
+                  {returning ? "Return for changes" : "Move to " + stage}
+                </Submit>
+              </form>
+            );
+          })}
+        {!c.senior && (
+          <small>
+            Intake and independent officers manage approvals, closure and
+            reopening.
+          </small>
+        )}
+      </div>
+      <div className="card">
+        <h2>Report details</h2>
+        <p>
+          {date(c.submitted)} · Acknowledge by (UTC) {targetDate(c.ackDue)} ·
+          Feedback by (UTC) {targetDate(c.feedbackDue)}
         </p>
         {[c.description, c.involved, c.extra, c.responses, c.outcome].map(
           (text, i) =>
@@ -331,9 +623,10 @@ function CaseView({ me, refId, back }: any) {
               View identity
             </button>
           ))}
-        <div className="flow">
-          {["Recuse", "Escalate", ...(c.senior && !c.hold ? ["Hold"] : [])].map(
-            (a) => (
+        <details>
+          <summary>Escalation, holds and export</summary>
+          <div className="flow">
+            {["Escalate", ...(c.senior && !c.hold ? ["Hold"] : [])].map((a) => (
               <button
                 disabled={j.busy}
                 className="danger"
@@ -346,26 +639,28 @@ function CaseView({ me, refId, back }: any) {
               >
                 {a}
               </button>
-            ),
-          )}
-          {c.senior && (
-            <button
-              className="outline"
-              onClick={() =>
-                confirm("Download this sensitive case file to your device?") &&
-                j.run(async () =>
-                  download(
-                    c.ref + ".json",
-                    JSON.stringify(await send("Export"), null, 2),
-                    "application/json",
-                  ),
-                )
-              }
-            >
-              Export investigation
-            </button>
-          )}
-        </div>
+            ))}
+            {c.senior && (
+              <button
+                className="outline"
+                onClick={() =>
+                  confirm(
+                    "Download this sensitive case file to your device?",
+                  ) &&
+                  j.run(async () =>
+                    download(
+                      c.ref + ".json",
+                      JSON.stringify(await send("Export"), null, 2),
+                      "application/json",
+                    ),
+                  )
+                }
+              >
+                Export investigation
+              </button>
+            )}
+          </div>
+        </details>
         {c.senior && (
           <div className="pair">
             <form
@@ -474,8 +769,105 @@ function CaseView({ me, refId, back }: any) {
       </div>
       <div className="card">
         <h2>Case activity</h2>
+        <div className="segments" role="group" aria-label="Audience">
+          <button
+            type="button"
+            aria-pressed={!reply}
+            disabled={j.busy}
+            onClick={() => compose("team")}
+          >
+            <LockKeyhole size={15} />
+            Internal entry
+          </button>
+          <button
+            type="button"
+            aria-pressed={reply}
+            disabled={j.busy}
+            onClick={() => compose("reporter")}
+          >
+            <MessageCircle size={15} />
+            Reply to reporter
+          </button>
+        </div>
+        <form
+          key={audience}
+          className={reply ? "reply-box" : "internal-box"}
+          onSubmit={(e) => {
+            const v = fd(e),
+              f = e.currentTarget;
+            j.run(async () => {
+              await change("Record", v);
+              writeDraft((old) => ({ ...old, [audience]: "" }));
+              f.reset();
+            });
+          }}
+        >
+          {reply ? (
+            <>
+              <input type="hidden" name="kind" value="Message" />
+              <strong>
+                This reply will go to the reporter’s private mailbox.
+              </strong>
+            </>
+          ) : (
+            <>
+              <strong>
+                Only the authorised case team can read this entry.
+              </strong>
+              <Field
+                label="Add entry"
+                name="kind"
+                value={kind}
+                onChange={(e: any) => choose(e.target.value)}
+                options={[
+                  "Internal note",
+                  "Plan",
+                  "Task",
+                  "Witness",
+                  "Interview",
+                  "Finding",
+                  "Root cause",
+                  "Corrective action",
+                  "Preventive action",
+                  "Protection action",
+                  "Recommendation",
+                  "Protection assessment",
+                ]}
+              />
+              {tracked.includes(kind) && (
+                <>
+                  <Field
+                    name="id"
+                    label="Task owner with current case access"
+                    options={people.filter((p: any) =>
+                      c.participants.some((u: any) => u.id === p.id),
+                    )}
+                  />
+                  <Field name="due" label="Due" type="date" />
+                </>
+              )}
+            </>
+          )}
+          <Field
+            disabled={j.busy}
+            value={drafts[audience]}
+            onChange={(e: any) =>
+              writeDraft({ ...drafts, [audience]: e.target.value })
+            }
+            name="text"
+            area
+            label={reply ? "Visible to reporter" : "Internal only"}
+            maxLength={10000}
+          />
+          <Submit busy={j.busy}>{reply ? "Send message" : "Save entry"}</Submit>
+        </form>
         {c.entries.map((e: any) => (
-          <section key={e.id} className="note">
+          <section
+            key={e.id}
+            className="note"
+            id={"activity-" + e.id}
+            tabIndex={-1}
+          >
             <strong>{e.kind}</strong> · {date(e.created)}{" "}
             {e.due &&
               " · Due " +
@@ -498,59 +890,6 @@ function CaseView({ me, refId, back }: any) {
                   ))}
           </section>
         ))}
-        <form
-          onSubmit={(e) => {
-            const v = fd(e),
-              f = e.currentTarget;
-            j.run(async () => {
-              await change("Record", v);
-              f.reset();
-            });
-          }}
-        >
-          <Field
-            label="Add entry"
-            name="kind"
-            value={kind}
-            onChange={(e: any) => choose(e.target.value)}
-            options={[
-              "Internal note",
-              "Message",
-              "Plan",
-              "Task",
-              "Witness",
-              "Interview",
-              "Finding",
-              "Root cause",
-              "Corrective action",
-              "Preventive action",
-              "Protection action",
-              "Recommendation",
-              "Protection assessment",
-            ]}
-          />
-          {tracked.includes(kind) && (
-            <>
-              <Field
-                name="id"
-                label="Task owner with current case access"
-                options={people.filter((p: any) =>
-                  c.participants.some((u: any) => u.id === p.id),
-                )}
-              />
-              <Field name="due" label="Due" type="date" />
-            </>
-          )}
-          <Field
-            name="text"
-            area
-            label={kind === "Message" ? "Visible to reporter" : "Internal only"}
-            maxLength={10000}
-          />
-          <Submit busy={j.busy}>
-            {kind === "Message" ? "Send message" : "Save entry"}
-          </Submit>
-        </form>
         {!c.optedOut && (
           <form
             onSubmit={(e) => {
@@ -566,95 +905,6 @@ function CaseView({ me, refId, back }: any) {
             />
             <Submit busy={j.busy}>Schedule check-in</Submit>
           </form>
-        )}
-      </div>
-      <div className="card">
-        <h2>Next step</h2>
-        {!!openWork.length && (
-          <p>
-            Complete {openWork.length} open tasks or actions before decision,
-            resolution or closure.
-          </p>
-        )}
-        {c.stage === "Decision Review" && c.decisionBy === me.id && (
-          <p>
-            Another authorised officer must approve your findings.{" "}
-            {c.senior &&
-              (reviewers.length
-                ? "Request a review above if needed."
-                : "Ask the owner to verify another eligible officer.")}
-          </p>
-        )}
-        {c.next
-          .filter(
-            (s: string) =>
-              c.senior ||
-              [
-                "Under Investigation",
-                "Awaiting Information",
-                "Decision Review",
-              ].includes(s),
-          )
-          .map((stage: string) => {
-            if (stage === "Resolved" && c.decisionBy === me.id) return null;
-            const returning =
-              stage === "Under Investigation" && c.stage === "Decision Review";
-            if (returning && (!c.senior || c.decisionBy === me.id)) return null;
-            if (
-              openWork.length &&
-              ["Decision Review", "Resolved", "Closed"].includes(stage)
-            )
-              return null;
-            const prompt = returning
-              ? "Changes required before approval (internal)"
-              : stage === "Initial Review" && !c.acknowledged
-                ? "Acknowledgement to reporter"
-                : (
-                    {
-                      Closed: "Closure feedback to reporter",
-                      Resolved: "Internal approval rationale",
-                      Reopened: "Reason to reopen",
-                      "Decision Review": "Findings",
-                    } as any
-                  )[stage];
-            return (
-              <form
-                key={stage}
-                onSubmit={(e) => {
-                  const v = fd(e);
-                  if (
-                    ["Resolved", "Closed", "Reopened"].includes(stage) &&
-                    !confirm("Confirm transition to " + stage + "?")
-                  )
-                    return;
-                  j.run(() => change("Transition", { ...v, stage }));
-                }}
-              >
-                {stage === "Decision Review" && (
-                  <Field
-                    name="outcome"
-                    label="Outcome"
-                    options={[
-                      "Substantiated",
-                      "Unsubstantiated",
-                      "Inconclusive",
-                      "Referred",
-                      "Out of scope",
-                    ]}
-                  />
-                )}
-                {prompt && <Field label={prompt} name="text" area />}
-                <Submit busy={j.busy}>
-                  {returning ? "Return for changes" : "Move to " + stage}
-                </Submit>
-              </form>
-            );
-          })}
-        {!c.senior && (
-          <small>
-            Intake and independent officers manage approvals, closure and
-            reopening.
-          </small>
         )}
       </div>
       {(me.enabled || c.files.length > 0) && (

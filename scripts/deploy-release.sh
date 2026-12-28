@@ -130,7 +130,7 @@ for n in {1..8}; do
   sleep 2
 done
 [[ "$ready" == 1 ]]
-for surface in company intalent; do
+for surface in company platform; do
   status="$(curl -sS --max-time 12 -o /dev/null -w '%{http_code}' -H "Origin: https://$domain" -H 'X-Speak: 1' --data 'payload=%7B%7D' "${base}$surface/api/me")"
   [[ "$status" == 401 ]]
 done

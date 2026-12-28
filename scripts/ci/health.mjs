@@ -27,11 +27,12 @@ async function probe(path, code, post = true) {
 async function run() {
   const site = await probe("", 200, false);
   if (
+    !site.includes("<title>SpeakUp | Test</title>") ||
     !site.includes("/speakup-test/preview.js") ||
     site.includes('name="access"')
   )
     throw Error();
-  for (const a of ["company", "intalent", "report", "website"]) {
+  for (const a of ["company", "platform", "report", "website"]) {
     const status = await probe(a + "/api/health", 200);
     if (
       status.healthy !== true ||
@@ -47,11 +48,13 @@ async function run() {
           : "Text intake available. Local evidence scanner unavailable.",
       );
   }
-  for (const a of ["company", "intalent"]) await probe(a + "/api/me", 401);
+  for (const a of ["company", "platform"]) await probe(a + "/api/me", 401);
   if ((await probe("company/api/email-mode", 200)).personal !== true)
     throw Error();
   const bundle = await probe("preview.js", 200, false);
   if (
+    !bundle.includes("/platform") ||
+    !bundle.includes("Reporting forms") ||
     !bundle.includes("New form") ||
     !bundle.includes("Check your email") ||
     bundle.includes("Fictional data only")

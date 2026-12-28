@@ -163,7 +163,14 @@ test("mobile reporter, Arabic direction, keyboard input, intake and private repl
   await handler.getByLabel("Internal only").fill("Secret staff test note");
   await button(handler, "Save entry").click();
   await expect(handler.getByText("Secret staff test note")).toBeVisible();
-  await handler.getByLabel("Add entry").selectOption("Message");
+  await handler.getByLabel("Internal only").fill("Private unsent note");
+  await button(handler, "Reply to reporter").click();
+  await expect(handler.getByLabel("Visible to reporter")).toHaveValue("");
+  await button(handler, "Internal entry").click();
+  await expect(handler.getByLabel("Internal only")).toHaveValue(
+    "Private unsent note",
+  );
+  await button(handler, "Reply to reporter").click();
   await handler.getByLabel("Visible to reporter").fill("Can you tell us more?");
   await button(handler, "Send message").click();
   await expect(handler.getByText("Can you tell us more?")).toBeVisible();
@@ -183,8 +190,10 @@ test("owner cannot see cases and can open the correct channel", async ({
   page,
 }) => {
   await signin(page, "owner");
-  await expect(button(page, "Cases")).toHaveCount(0);
-  await expect(page.getByRole("heading", { name: "Overview" })).toBeVisible();
+  await expect(button(page, "Inbox")).toHaveCount(0);
+  await expect(
+    page.getByRole("heading", { name: "Reporting forms" }),
+  ).toBeVisible();
   await page.setViewportSize({ width: 390, height: 844 });
   await expect(page.getByText("Verified members")).toBeVisible();
   await expect
@@ -192,7 +201,8 @@ test("owner cannot see cases and can open the correct channel", async ({
     .toBeLessThanOrEqual(390);
   await button(page, "Edit Main form").click();
   await expect(page.getByLabel(/Step .* of 13/)).toBeVisible();
-  await button(page, "Integration").click();
+  await button(page, "Menu").click();
+  await button(page, "Share form").click();
   await expect(page.getByRole("link", { name: site })).toHaveAttribute(
     "href",
     site,
@@ -200,6 +210,58 @@ test("owner cannot see cases and can open the correct channel", async ({
   await expect(page.getByRole("img")).toBeVisible();
   await button(page, "Sign out").click();
   await expect(button(page, "Request code")).toBeVisible();
+});
+test("mobile compliance review requires an explicit decision and separates personal work", async ({
+  page,
+  browser,
+}) => {
+  const party = "Sample vendor " + randomUUID();
+  await signin(page, "employee");
+  await page.getByText("Declare a conflict, gift or hospitality").click();
+  await page.getByLabel("Third party or related interest").fill(party);
+  await page
+    .getByLabel("Details and business purpose")
+    .fill("Synthetic declaration");
+  await button(page, "Submit declaration").click();
+  await expect(
+    page.getByText("Submitted for compliance review."),
+  ).toBeVisible();
+  const reviewer = await browser.newPage({
+    viewport: { width: 390, height: 844 },
+  });
+  try {
+    reviewer.on("dialog", (d) => d.accept());
+    await signin(reviewer, "compliance");
+    const entry = reviewer
+      .locator("div.card")
+      .filter({ hasText: party })
+      .last();
+    const decision = entry.getByRole("combobox", {
+      name: "Decision",
+      exact: true,
+    });
+    await expect(decision).toBeInViewport();
+    await expect(decision).toHaveValue("");
+    await expect(decision).toHaveJSProperty("required", true);
+    await button(reviewer, "My tasks").click();
+    await expect(entry).toHaveCount(0);
+    await button(reviewer, "Reviews").click();
+    await decision.selectOption("Declined");
+    await entry.getByLabel("Rationale and mitigation").fill("Training example");
+    await button(reviewer, "Record decision")
+      .and(entry.locator("button"))
+      .click();
+    await expect(reviewer.getByText(/Decision recorded/)).toBeVisible();
+    await button(page, "Refresh").click();
+    await expect(
+      page
+        .locator("div.card")
+        .filter({ hasText: party })
+        .getByText(/Annual conflict · Declined/),
+    ).toBeVisible();
+  } finally {
+    await reviewer.close();
+  }
 });
 test("server boundaries, cache, CSRF checks, safe invalid site", async ({
   request,

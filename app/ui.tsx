@@ -102,6 +102,13 @@ export function useData(op: string, b: any = {}, enabled = true) {
   useEffect(() => {
     if (enabled) void job.run(reload);
   }, [op, JSON.stringify(b), enabled]);
+  useEffect(() => {
+    if (!enabled || !["case", "readiness", "campaigns", "ethics"].includes(op))
+      return;
+    const refresh = () => void job.run(reload);
+    window.addEventListener("workspace-refresh", refresh);
+    return () => window.removeEventListener("workspace-refresh", refresh);
+  });
   return {
     data,
     reload,
@@ -134,13 +141,7 @@ export function keygen() {
     .replaceAll("/", "_")
     .replaceAll("+", "-");
 }
-export function Logo({
-  href = here("/"),
-  compact = false,
-}: {
-  href?: string;
-  compact?: boolean;
-}) {
+export function Logo({ href = here("/") }: { href?: string }) {
   return (
     <a className="logo" href={href} aria-label="SpeakUp home">
       <svg width="37" height="39" viewBox="0 0 40 42" fill="none" aria-hidden>
@@ -159,7 +160,7 @@ export function Logo({
         />
       </svg>
       <span>
-        {!compact && <small>InTalent</small>}Speak<span>Up</span>
+        Speak<span>Up</span>
       </span>
     </a>
   );

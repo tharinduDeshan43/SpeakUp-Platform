@@ -62,6 +62,7 @@ test("readiness evidence, subscription and policy approval", async ({
     0,
   );
   await click(page, "Ethics");
+  await page.getByText("Create a policy or training").click();
   const title = "Fictional policy " + Date.now();
   await page.getByLabel(/Title/).fill(title);
   await page.getByLabel("Content").fill("Only use fictional examples.");
@@ -101,5 +102,5 @@ test("operations takes a demo request to resolution and has no case inbox", asyn
   const card = page.locator("section").filter({ hasText: msg }).last();
   await card.getByRole("button", { name: "Resolve", exact: true }).click();
   await expect(card.getByText("Demo · Resolved")).toBeVisible();
-  await expect(page.getByRole("button", { name: "Cases" })).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "Inbox" })).toHaveCount(0);
 });

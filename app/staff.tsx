@@ -23,6 +23,9 @@ import { Programs } from "./programs";
 import { publicationChecks } from "../shared/publication";
 import {
   LayoutDashboard,
+  Menu,
+  ShieldCheck,
+  ChevronRight,
   RefreshCw,
   Building2,
   Plus,
@@ -63,16 +66,41 @@ export function Staff({
   origins: Origins;
 }) {
   const [me, set] = useState<any>(),
-    [active, select] = useState(""),
+    [active, setActive] = useState(""),
+    [menu, showMenu] = useState(false),
+    [adding, startForm] = useState<string | null>(null),
     [teamRole, setTeamRole] = useState<RecipientRole>(),
     [loading, wait] = useState(true),
     [failed, fail] = useState(false);
   const j = useJob();
+  const select = (name: string) => {
+    if (
+      name !== active &&
+      document.querySelector("[data-draft-changed]") &&
+      !confirm("Leave without saving the changes to this form?")
+    )
+      return;
+    if (
+      name !== active &&
+      document.querySelector(".batch-save") &&
+      !confirm(
+        "Have you saved your participation codes? Leaving this page will hide them permanently.",
+      )
+    )
+      return;
+    setActive(name);
+    showMenu(false);
+    startForm(null);
+    window.scrollTo(0, 0);
+    requestAnimationFrame(() =>
+      document.getElementById("work-title")?.focus({ preventScroll: true }),
+    );
+  };
   const reload = async (form = me?.form || "") => {
     try {
       const next = await api("me", form ? { form } : {});
       if (next.role === "Owner")
-        select((old) => old || (next.version ? "Overview" : "Portal setup"));
+        setActive((old) => old || (next.version ? "Overview" : "Portal setup"));
       set(next);
       fail(false);
     } catch (e: any) {
@@ -93,7 +121,9 @@ export function Staff({
       clearTimeout(timer);
       timer = setTimeout(() => {
         set(null);
-        select("");
+        setActive("");
+        showMenu(false);
+        startForm(null);
         void api("logout").catch(() => {});
       }, 30 * 60000);
     };
@@ -159,48 +189,95 @@ export function Staff({
     setTeamRole(role);
     select("Team");
   };
+  const role = me.role === "Platform" ? "Operator" : me.role;
+  const names: Record<string, string> = {
+    Overview: "Reporting forms",
+    Integration: "Share form",
+    Operations: "Support requests",
+    Cases:
+      (
+        {
+          Intake: "Inbox",
+          Independent: "Independent reviews",
+          Investigator: "My investigations",
+          External: "Assigned cases",
+        } as Record<string, string>
+      )[role] || "Cases",
+    Feedback: "Surveys",
+    Ethics:
+      role === "Compliance"
+        ? "Review queue"
+        : owner
+          ? "Ethics"
+          : "My ethics tasks",
+  };
+  const title = names[tab] || tab || "Workspace";
+  const selected = me.forms?.find((f: any) => f.slug === me.form)?.name;
+  const help =
+    tab === "Ethics" && role === "Compliance"
+      ? "Review declarations and policy drafts. Your own tasks are separate."
+      : tab === "Ethics" && owner
+        ? "Prepare policies and training for independent approval."
+        : tabHelp[tab];
+
   return (
     <div className="desk">
-      <aside className="rail">
+      <aside
+        className={"rail" + (menu ? " open" : "")}
+        onKeyDown={(e) => {
+          if (e.key === "Escape") {
+            showMenu(false);
+            document.getElementById("nav-button")?.focus();
+          }
+        }}
+      >
         <Logo href={platform ? o.platform : o.staff} />
+        {visible.length > 1 && (
+          <button
+            type="button"
+            id="nav-button"
+            className="outline nav-toggle"
+            aria-expanded={menu}
+            aria-controls="workspace-nav"
+            onClick={() => showMenu(!menu)}
+          >
+            {menu ? <X size={17} /> : <Menu size={17} />}Menu
+          </button>
+        )}
         <div className="organization">
           <span className="tile">
             <Building2 size={19} />
           </span>
           <div>
-            <strong>{me.company || "InTalent"}</strong>
-            <small>{me.site || "Platform"}</small>
+            <strong>{me.company || "SpeakUp"}</strong>
+            <small>{role} workspace</small>
           </div>
         </div>
-        <nav aria-label="Workspace">
+        <nav id="workspace-nav" aria-label="Workspace">
+          <small className="rail-label">Workspace</small>
           {visible.map(([name, Icon]) => (
             <button
               className="plain"
               aria-current={tab === name ? "page" : undefined}
               key={name}
-              onClick={(e) => {
+              onClick={() => {
                 if (name === "Team") openTeam();
                 else select(name);
-                e.currentTarget.scrollIntoView({
-                  block: "nearest",
-                  inline: "nearest",
-                });
-                window.scrollTo(0, 0);
               }}
             >
               <Icon size={18} />
-              {name}
+              {names[name] || name}
             </button>
           ))}
         </nav>
         <div className="account">
           <div className="profile">
             <span aria-hidden="true">
-              {(me.name || "InTalent").slice(0, 1).toUpperCase()}
+              {(me.name || "Operator").slice(0, 1).toUpperCase()}
             </span>
             <div>
-              <strong>{me.name || "InTalent"}</strong>
-              <small>{me.role || "Platform"}</small>
+              <strong>{me.name || "Operator"}</strong>
+              <small>{me.site || "Platform"}</small>
             </div>
           </div>
           <button
@@ -219,45 +296,75 @@ export function Staff({
       </aside>
       <main className="desk-body">
         <div className="stack">
+          <div className="work-bar">
+            <div>
+              <span>{me.company || "SpeakUp"}</span>
+              <ChevronRight size={14} />
+              <strong>{role}</strong>
+            </div>
+            <div>
+              <span className="access-badge">
+                <ShieldCheck size={16} />
+                {platform ? "Platform access" : "Company access"}
+              </span>
+              <button
+                className="outline"
+                disabled={j.busy}
+                aria-label="Refresh"
+                onClick={() =>
+                  j.run(async () => {
+                    await reload();
+                    window.dispatchEvent(new Event("workspace-refresh"));
+                  }, "Workspace refreshed.")
+                }
+              >
+                <RefreshCw size={16} className={j.busy ? "spin" : ""} />
+                <span>Refresh</span>
+              </button>
+            </div>
+          </div>
           <header className="desk-heading">
             <div>
-              <small className="workspace-context">
-                {me.company || "InTalent"} · {me.role}
-              </small>
-              <h1>{tab || "Workspace"}</h1>
-              {tabHelp[tab] && <p>{tabHelp[tab]}</p>}
+              <h1 id="work-title" tabIndex={-1}>
+                {title}
+              </h1>
+              {help && (
+                <p>
+                  {["Readiness", "Integration"].includes(tab) && selected && (
+                    <strong>{selected} · </strong>
+                  )}
+                  {help}
+                </p>
+              )}
             </div>
-            <button
-              className="outline"
-              disabled={j.busy}
-              aria-label="Refresh"
-              onClick={() => j.run(reload, "Workspace refreshed.")}
-            >
-              <RefreshCw size={16} className={j.busy ? "spin" : ""} />
-              <span>Refresh</span>
-            </button>
           </header>
           {j.feedback}
           {!tab ? (
             <p className="card">
-              There are currently no tools available for this role.
+              {role === "Partner"
+                ? "Partner services are paused. Contact your company owner about your access."
+                : "There are no active tools for your role. Contact your company owner about access."}
             </p>
           ) : tab === "Overview" ? (
             <Overview
               me={me}
               select={select}
               busy={j.busy}
-              edit={(slug) =>
+              create={() => {
+                select("Portal setup");
+                startForm(me.form);
+              }}
+              edit={(slug, destination) =>
                 j.run(async () => {
                   await reload(slug);
-                  select("Portal setup");
-                  window.scrollTo(0, 0);
+                  select(destination);
                 })
               }
             />
           ) : tab === "Portal setup" ? (
             <Setup
               key={me.form}
+              adding={adding}
               me={me}
               reload={reload}
               openTeam={openTeam}
@@ -286,6 +393,7 @@ function Register({ o }: { o: Origins }) {
   const mode = useData("email-mode", {}, !!previewRoot);
   const d = useData("plans", {}, subscriptionsEnabled),
     j = useJob(),
+    [site, setSite] = useState(""),
     [created, set] = useState<any>();
   if (created)
     return (
@@ -309,28 +417,41 @@ function Register({ o }: { o: Origins }) {
         }}
       >
         <h1>Register your company</h1>
-        <p>Create a workspace and build as many reporting forms as you need.</p>
+        <p>
+          Set up your workspace, then verify your email to start your first
+          form.
+        </p>
+        <h2>Company details</h2>
         <Field name="name" label="Company legal name" />
         <Field
           name="slug"
-          label="Reporting website address"
+          label="Company site address"
+          value={site}
+          onChange={(e: any) => setSite(e.target.value.toLowerCase())}
           placeholder="your-company"
           pattern="[a-z0-9][a-z0-9\-]{1,57}[a-z0-9]"
           minLength={3}
         />
         <small>
-          {o.portal}/your-company · Use lowercase letters, numbers and hyphens.
+          {o.portal}/{site || "your-company"} · Use this short name to sign in.
+          Lowercase letters, numbers and hyphens only.
         </small>
         <div className="pair">
-          <Field name="trading" optional label="Trading name" />
-          <Field name="registration" optional label="Registration number" />
           <Field name="country" label="Country or jurisdiction" />
           <Field name="industry" label="Industry" />
           <Field name="size" type="number" min={1} label="Employees" />
-          <Field name="website" type="url" optional label="Website" />
         </div>
         <Field name="address" label="Registered address" />
-        <h3>Administrator</h3>
+        <details>
+          <summary>Optional company details</summary>
+          <div className="stack">
+            {" "}
+            <Field name="trading" optional label="Trading name" />
+            <Field name="registration" optional label="Registration number" />
+            <Field name="website" type="url" optional label="Website" />
+          </div>
+        </details>
+        <h2>Administrator</h2>
         {mode.state}
         {previewRoot && mode.data && (
           <p>
@@ -401,10 +522,25 @@ function Login({ o, platform, initial, onLogin }: any) {
     /^[a-z0-9-]+$/.test(pending.slug)
       ? `node scripts/mail.mjs ${pending.email} ${pending.slug}`
       : "node scripts/mail.mjs";
+  const [attempt, resetCode] = useState(0);
+  const requestCode = async (account: { slug: string; email: string }) => {
+    const result = await api("challenge", account);
+    if (
+      previewRoot &&
+      result.delivery !== "resend-test" &&
+      (platform || result.delivery !== "email")
+    )
+      throw new Error("Email sign-in is unavailable. Please try again later.");
+    setDelivery(result.delivery);
+    remember(account);
+    setCopyStatus("");
+    set(account);
+    resetCode((n) => n + 1);
+  };
   return (
     <AccessLayout kind={platform ? "admin" : "company"} home={o.market}>
       <form
-        className="card"
+        className="card login-card"
         onSubmit={(e) => {
           const v = fd(e);
           j.run(async () => {
@@ -413,19 +549,7 @@ function Login({ o, platform, initial, onLogin }: any) {
                 slug: platform ? "platform" : v.slug.trim().toLowerCase(),
                 email: v.email.trim().toLowerCase(),
               };
-              const result = await api("challenge", account);
-              if (
-                previewRoot &&
-                result.delivery !== "resend-test" &&
-                (platform || result.delivery !== "email")
-              )
-                throw new Error(
-                  "Email sign-in is unavailable. Please try again later.",
-                );
-              setDelivery(result.delivery);
-              remember(account);
-              setCopyStatus("");
-              set(account);
+              await requestCode(account);
             } else {
               await api("login", { ...pending, ...v });
               await onLogin();
@@ -433,12 +557,16 @@ function Login({ o, platform, initial, onLogin }: any) {
           });
         }}
       >
+        <span className="access-kind">
+          <ShieldCheck size={16} />
+          Email verification · Step {pending ? 2 : 1} of 2
+        </span>
         <h1>
           {pending
             ? "Check your code"
             : platform
               ? "Platform sign in"
-              : "Workspace sign in"}
+              : "Company sign in"}
         </h1>
         {pending ? (
           <>
@@ -513,12 +641,11 @@ function Login({ o, platform, initial, onLogin }: any) {
                 </div>
               </>
             )}
-            <p>
-              Enter the eight digits within 10 minutes. If no code appears,
-              check the company and email, then request a new code.
-            </p>
+            <p>Enter or paste your eight-digit code within 10 minutes.</p>
             <Field
+              key={attempt}
               name="code"
+              autoFocus
               label="Verification code"
               inputMode="numeric"
               autoComplete="one-time-code"
@@ -526,14 +653,6 @@ function Login({ o, platform, initial, onLogin }: any) {
               maxLength={8}
               title="Enter the eight digits from the sign-in message"
             />
-            <button
-              className="plain"
-              disabled={j.busy}
-              type="button"
-              onClick={() => set(null)}
-            >
-              Change details or resend
-            </button>
           </>
         ) : (
           <>
@@ -542,14 +661,25 @@ function Login({ o, platform, initial, onLogin }: any) {
                 Company registered. Verify the administrator email to continue.
               </p>
             )}
+            <p>
+              {platform
+                ? "Use your platform operator email."
+                : "Use the details from your invitation or company registration."}
+            </p>
             {!platform && (
-              <Field
-                name="slug"
-                label="Company site address"
-                placeholder="your-company"
-                autoCapitalize="none"
-                defaultValue={details?.slug}
-              />
+              <>
+                <Field
+                  name="slug"
+                  label="Company site address"
+                  placeholder="your-company"
+                  autoCapitalize="none"
+                  defaultValue={details?.slug}
+                />
+                <small className="field-hint">
+                  For example, enter <strong>acme</strong> for a company link
+                  ending in /acme.
+                </small>
+              </>
             )}
             <Field
               name="email"
@@ -563,6 +693,31 @@ function Login({ o, platform, initial, onLogin }: any) {
         )}
         {j.feedback}
         <Submit busy={j.busy}>{pending ? "Sign in" : "Request code"}</Submit>
+        {pending && (
+          <div className="row spread">
+            <button
+              className="plain link"
+              type="button"
+              disabled={j.busy}
+              onClick={() => j.run(async () => set(null))}
+            >
+              Change details
+            </button>
+            <button
+              className="plain link"
+              type="button"
+              disabled={j.busy}
+              onClick={() =>
+                j.run(
+                  () => requestCode(pending),
+                  "New code requested. Use the most recent code.",
+                )
+              }
+            >
+              Resend code
+            </button>
+          </div>
+        )}
         {!platform && !pending && (
           <a className="link" href={here("/register")}>
             Register a company
@@ -573,8 +728,8 @@ function Login({ o, platform, initial, onLogin }: any) {
         <small>
           {previewRoot
             ? platform
-              ? "Use your InTalent operator address. Codes go to the verified test inbox."
-              : "Enter the email used to register your company or join its team."
+              ? "Use your platform operator address. Codes go to the verified test inbox."
+              : "To report a concern or follow up, open your company’s reporting link. No staff sign-in is needed."
             : "Test accounts only. Request a code for sign-in instructions."}
         </small>
       )}
@@ -596,8 +751,16 @@ const steps = [
   "Test submission",
   "Publication",
 ];
-function FormChooser({ me, base, saveDraft, reload, dirty, disabled }: any) {
-  const [adding, show] = useState(false);
+function FormChooser({
+  me,
+  base,
+  saveDraft,
+  reload,
+  dirty,
+  disabled,
+  startAdding,
+}: any) {
+  const [adding, show] = useState(!!startAdding);
   const [name, setName] = useState("");
   const [slug, setSlug] = useState("");
   const [custom, customise] = useState(false);
@@ -608,7 +771,10 @@ function FormChooser({ me, base, saveDraft, reload, dirty, disabled }: any) {
     await reload(form);
   };
   return (
-    <section className="card stack form-manager">
+    <section
+      className="card stack form-manager"
+      data-draft-changed={dirty || undefined}
+    >
       <div className="form-picker">
         <Field
           label="Reporting form"
@@ -722,7 +888,7 @@ function FormChooser({ me, base, saveDraft, reload, dirty, disabled }: any) {
     </section>
   );
 }
-function Setup({ me, reload, openTeam, o }: any) {
+function Setup({ me, reload, openTeam, o, adding }: any) {
   const base = o.portal + "/" + me.site;
   const publicLink = base + (me.form ? "/form/" + me.form : "");
   const [sample, selectCategory] = useState("");
@@ -730,6 +896,7 @@ function Setup({ me, reload, openTeam, o }: any) {
   const w = me.workspace,
     [step, to] = useState<number>(w.step),
     [draft, set] = useState<any>(w.draft),
+    [saved, markSaved] = useState(w.draft),
     j = useJob();
   const field = (name: string, label: string, props: any = {}) => (
     <Field
@@ -796,6 +963,7 @@ function Setup({ me, reload, openTeam, o }: any) {
       step: next,
     });
     set(clean);
+    markSaved(clean);
     to(next);
     await reload();
   };
@@ -837,10 +1005,11 @@ function Setup({ me, reload, openTeam, o }: any) {
     <>
       <FormChooser
         me={me}
+        startAdding={adding === me.form}
         base={base}
         reload={reload}
         saveDraft={() => save(step)}
-        dirty={JSON.stringify(w.draft) !== JSON.stringify(draft)}
+        dirty={JSON.stringify(saved) !== JSON.stringify(draft)}
         disabled={j.busy}
       />
       <div className="card">
@@ -859,11 +1028,47 @@ function Setup({ me, reload, openTeam, o }: any) {
             </a>
           )}
         </div>
-        <div className="step-track" aria-hidden="true">
-          {steps.map((name, i) => (
-            <span key={name} className={i < step ? "done" : ""} />
-          ))}
+        <div className="setup-groups" role="group" aria-label="Setup sections">
+          {["Company", "Recipients", "Form content", "Publish"].map(
+            (name, i) => {
+              const from = [1, 5, 8, 11][i],
+                last = [4, 7, 10, 13][i];
+              return (
+                <button
+                  key={name}
+                  className="plain"
+                  aria-current={
+                    step >= from && step <= last ? "step" : undefined
+                  }
+                  disabled={j.busy}
+                  onClick={() => j.run(() => save(from))}
+                >
+                  <small>
+                    Steps {from}–{last}
+                  </small>
+                  {name}
+                </button>
+              );
+            },
+          )}
         </div>
+        {step < 6 && !status.routesReady && (
+          <div className="flow spread route-prompt">
+            <span>
+              Before publication, verify both an Intake officer and an
+              Independent recipient.
+            </span>
+            <button
+              className="plain link"
+              disabled={j.busy}
+              onClick={() =>
+                j.run(() => save(status.intake === "Verified" ? 7 : 6))
+              }
+            >
+              Set up recipients <ArrowRight size={15} />
+            </button>
+          </div>
+        )}
         <Field
           label={"Step " + step + " of 13"}
           options={steps.map((name, i) => ({
@@ -924,7 +1129,7 @@ function Setup({ me, reload, openTeam, o }: any) {
               checked={draft.brand}
               onChange={() => set({ ...draft, brand: !draft.brand })}
             >
-              Show Powered by InTalent SpeakUp
+              Show Powered by SpeakUp
             </Check>
           </>
         )}

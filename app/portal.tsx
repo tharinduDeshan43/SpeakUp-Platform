@@ -503,7 +503,7 @@ function Site({ slug, form = "" }: { slug: string; form?: string }) {
       </section>
       {c.brand && (
         <small className="row center">
-          <LockKeyhole size={14} /> Powered by InTalent SpeakUp
+          <LockKeyhole size={14} /> Powered by SpeakUp
         </small>
       )}
     </main>

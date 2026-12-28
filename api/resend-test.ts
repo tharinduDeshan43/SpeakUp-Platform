@@ -177,7 +177,7 @@ export function memberMailer(
         .refine((v) => !v.toLowerCase().endsWith(".invalid"))
         .parse(address);
       return resend(
-        "InTalent SpeakUp <" + from + ">",
+        "SpeakUp <" + from + ">",
         to,
         key,
         request,

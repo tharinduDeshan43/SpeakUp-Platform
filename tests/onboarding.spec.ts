@@ -138,6 +138,7 @@ test("register, verify, resume a draft, test, publish and collect anonymous surv
   }
   await expect(page.getByText("Verified", { exact: true })).toHaveCount(2);
   await click(page, "Team");
+  await click(page, "Invite member");
   await expect(page.getByRole("radio", { checked: true })).toHaveCount(0);
   await roleCard("Other roles").check();
   await additional.selectOption("Survey");
@@ -194,7 +195,15 @@ test("register, verify, resume a draft, test, publish and collect anonymous surv
   await expect(
     page.getByRole("link", { name: "Open reporting website" }),
   ).toHaveAttribute("href", extraLink);
-  await click(page, "Integration");
+  await click(page, "Share form");
+  await expect(page.getByRole("link", { name: extraLink })).toBeVisible();
+  await click(page, "Reporting forms");
+  await click(page, "Share Main form");
+  await expect(
+    page.getByRole("link", { name: portal + "/" + slug, exact: true }),
+  ).toBeVisible();
+  await click(page, "Reporting forms");
+  await click(page, "Share Site safety");
   await expect(page.getByRole("link", { name: extraLink })).toBeVisible();
   const extra = await browser.newPage();
   await extra.goto(extraLink);
@@ -279,7 +288,7 @@ test("register, verify, resume a draft, test, publish and collect anonymous surv
   ).toHaveCount(0);
   await first.close();
   await second.close();
-  await click(page, "Feedback");
+  await click(page, "Surveys");
   await page.getByLabel("Title", { exact: true }).fill("Team health");
   await click(page, "Publish questionnaire");
   const link = page.getByRole("link", { name: /feedback\// });
@@ -300,6 +309,7 @@ test("register, verify, resume a draft, test, publish and collect anonymous surv
   await expect(audience.getByText("Your feedback was received.")).toBeVisible();
   await click(page, "Close campaign");
   await expect(page.getByText(/Results suppressed/)).toBeVisible();
+  await click(page, "New survey");
   await page.getByLabel("Template").selectOption("Exit");
   await page.getByLabel("Title", { exact: true }).fill("Private exit ratings");
   await page.getByLabel(/Statements/).fill("I had access to support.");
@@ -354,6 +364,7 @@ test("register, verify, resume a draft, test, publish and collect anonymous surv
     0,
   );
   await click(page, "Team");
+  await click(page, "Invite member");
   const reserves: Page[] = [];
   for (const name of ["east", "west"]) {
     await roleCard("Independent").check();
@@ -399,6 +410,7 @@ test("register, verify, resume a draft, test, publish and collect anonymous surv
   const [east, west] = reserves;
   await click(east, "Refresh");
   await click(east, restricted);
+  await east.getByText("Escalation, holds and export").click();
   await click(east, "Hold");
   await east.getByText("Request hold release").click();
   await east

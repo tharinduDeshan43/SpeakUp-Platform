@@ -133,7 +133,7 @@ function signInChannel(site: string, address: string, demo: boolean) {
   if (!remote && !(demo && isDemoMailbox(site, address))) return;
   if (remote && !alias(address)) {
     // Operator access remains limited to the existing platform account.
-    check(site !== "platform", "Use your InTalent operator account.", 400);
+    check(site !== "platform", "Use your platform operator account.", 400);
     const sender = otpSender();
     check(sender, "Email setup is pending. Use your existing test login.", 400);
     if ("provider" in sender) return gmailChannel(sender);

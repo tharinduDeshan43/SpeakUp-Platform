@@ -318,14 +318,6 @@ pre {
   line-height: 1.04;
   color: #171735;
 }
-.logo small {
-  display: block;
-  color: #242345;
-  font-size: 11.5px;
-  font-weight: 600;
-  letter-spacing: 0.25px;
-  margin-bottom: 1px;
-}
 .logo span span,
 .intro svg {
   color: var(--purple);
@@ -701,15 +693,37 @@ footer {
   max-width: 220px;
   width: 90%;
 }
-.form-manager { padding: 22px 26px; }
-.form-picker { display:grid; grid-template-columns:minmax(0,1fr) auto; align-items:end; gap:16px; }
-.form-picker label { margin:0; min-width:0; }
-.form-picker select { text-overflow:ellipsis; }
-.form-manager form { border-top:1px solid #e4e5ed; padding-top:16px; }
-.form-address { overflow-wrap:anywhere; }
-@media(max-width:600px) {
-  .form-picker {grid-template-columns:minmax(0,1fr); gap:12px;}
-  .form-manager {padding:18px;}
+.form-manager {
+  padding: 22px 26px;
+}
+.form-picker {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: end;
+  gap: 16px;
+}
+.form-picker label {
+  margin: 0;
+  min-width: 0;
+}
+.form-picker select {
+  text-overflow: ellipsis;
+}
+.form-manager form {
+  border-top: 1px solid #e4e5ed;
+  padding-top: 16px;
+}
+.form-address {
+  overflow-wrap: anywhere;
+}
+@media (max-width: 600px) {
+  .form-picker {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 12px;
+  }
+  .form-manager {
+    padding: 18px;
+  }
 }
 .portal .card {
   border-top: 5px solid var(--brand);
@@ -958,9 +972,6 @@ footer {
   .logo {
     font-size: 20px;
     gap: 5px;
-  }
-  .logo small {
-    font-size: 10px;
   }
   .logo svg {
     width: 30px;

@@ -179,7 +179,7 @@ it("routes each company account to its own inbox and keeps sign-in codes single-
   expect(await request(" " + owner.toUpperCase() + " ")).toEqual(receipt);
   expect(post.mock.calls[0][0]).toBe("https://api.resend.com/emails");
   expect(message()).toMatchObject({
-    from: "InTalent SpeakUp <no-reply@mail.example.com>",
+    from: "SpeakUp <no-reply@mail.example.com>",
     to: [owner],
     subject: "SpeakUp sign-in code",
   });

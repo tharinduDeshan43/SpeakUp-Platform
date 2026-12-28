@@ -52,7 +52,6 @@ function frame(input: {
         <table ${table} aria-hidden="true"><tr><td align="center" width="36" height="39" bgcolor="#6541e9" style="border-radius:9px 9px 21px 21px;color:white;${font};font-size:24px;font-weight:bold;line-height:39px">&#10003;</td></tr></table>
       </td>
       <td align="left" valign="middle" style="${font};font-weight:bold;color:#191936;white-space:nowrap">
-        <div style="font-size:12px;line-height:15px;letter-spacing:.3px">InTalent</div>
         <div style="font-size:25px;line-height:26px;letter-spacing:-1px">Speak<span style="color:#6240e6">Up</span></div>
       </td>
       <td align="right" valign="middle" style="${font};font-size:12px;line-height:17px;font-weight:bold;letter-spacing:.6px;color:#635e80;text-transform:uppercase">${label}</td>
@@ -65,7 +64,7 @@ function frame(input: {
   <tr><td class="inner" align="left" bgcolor="#fafafe" style="padding:20px 28px;border-top:1px solid #ececf5;border-radius:0 0 20px 20px;${font};font-size:14px;line-height:22px;color:#575774">${note}</td></tr>
 </table>
 <!--[if mso]></td></tr></table><![endif]-->
-<p style="margin:20px 0 0;${font};font-size:12px;line-height:18px;color:#676781">InTalent Technologies &nbsp;&middot;&nbsp; SpeakUp</p>
+<p style="margin:20px 0 0;${font};font-size:12px;line-height:18px;color:#676781">SpeakUp</p>
 </td></tr></table></body></html>`;
   return { subject, text, html };
 }
@@ -100,7 +99,7 @@ export function codeEmail(
       : "Enter this code on the SpeakUp sign-in page.",
     "test-company":
       "Enter this code to sign in to your test company workspace.",
-    platform: "Enter this code to sign in to InTalent operations.",
+    platform: "Enter this code to sign in to SpeakUp operations.",
     setup:
       "Enter this code in the SpeakUp setup window to verify your test inbox.",
   }[purpose];

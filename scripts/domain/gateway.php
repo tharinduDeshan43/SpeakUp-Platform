@@ -10,7 +10,7 @@ const SITES = [
     'website' => ['market', 'http://127.0.0.1:45100'],
     'company' => ['staff', 'http://127.0.0.2:45101'],
     'report' => ['portal', 'http://127.0.0.3:45102'],
-    'intalent' => ['platform', 'http://127.0.0.4:45103'],
+    'platform' => ['platform', 'http://127.0.0.4:45103'],
 ];
 umask(0077);
 header('Cache-Control: private, no-store');
@@ -39,9 +39,14 @@ if (!in_array($method,['GET','HEAD','POST'],true)) fail(405,'Request refused.');
 if ($method === 'POST' && ($_SERVER['HTTP_ORIGIN'] ?? '') !== ORIGIN)
     fail(403,'Request refused.');
 if (intval($_SERVER['CONTENT_LENGTH'] ?? 0) > 7340032) fail(413,'Body too large.');
-$api = preg_match('~^(website|company|report|intalent)/api/([a-z][a-z0-9-]{0,48})$~D',$route,$match);
+// Keep previously shared operator bookmarks working. Never redirect API requests.
+if (($method === 'GET' || $method === 'HEAD') && in_array($route, ['intalent', 'intalent/'], true)) {
+    header('Location: '.PREFIX.'platform', true, 308);
+    exit;
+}
+$api = preg_match('~^(website|company|report|platform)/api/([a-z][a-z0-9-]{0,48})$~D',$route,$match);
 $asset = in_array($route,['preview.js','preview.css'],true);
-$page = $route === '' || preg_match('~^(website|company|report|intalent)(/[a-zA-Z0-9_-]+)*/?$~D',$route);
+$page = $route === '' || preg_match('~^(website|company|report|platform)(/[a-zA-Z0-9_-]+)*/?$~D',$route);
 if (!$page && !$asset && !$api) fail(404,'Unavailable.');
 if (str_contains($route,'/api/') && !$api) fail(404,'Unavailable.');
 if (!$api && $method === 'POST') fail(405,'Request refused.');
@@ -53,7 +58,7 @@ if ($asset) {
 if (!$api) {
     header('Content-Type: text/html; charset=utf-8');
     ?><!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-    <title>InTalent SpeakUp | Test</title>
+    <title>SpeakUp | Test</title>
     <link rel="stylesheet" href="<?=PREFIX?>preview.css">
     <script src="<?=PREFIX?>preview.js" defer></script></head>
     <body><div id="app"></div></body></html><?php
