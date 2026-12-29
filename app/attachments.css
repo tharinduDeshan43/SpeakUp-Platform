@@ -1,0 +1,180 @@
+.asset-pick,
+.asset-list {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 14px;
+  min-width: 0;
+}
+.asset-pick :is(h2, p),
+.asset-line :is(details, summary) {
+  margin: 0;
+}
+.asset-pick h2 small {
+  font-size: 13px;
+  font-weight: 400;
+  letter-spacing: 0;
+  margin-inline-start: 6px;
+}
+.asset-drop {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  align-items: center;
+  justify-content: center;
+  position: relative;
+  text-align: center;
+  padding: 21px 14px;
+  border: 1.5px dashed #a99ce1;
+  background: #f9f8ff;
+  border-radius: 15px;
+  color: var(--ink);
+  cursor: pointer;
+}
+.asset-drop:is(:hover, :focus-within, .is-over) {
+  outline: 3px solid #ddd7ff;
+  border-color: var(--purple);
+  background: #f4f2ff;
+}
+.asset-drop :is(b, svg) {
+  color: #5534c7;
+}
+.asset-drop svg {
+  margin-bottom: 5px;
+}
+.asset-drop input[type="file"] {
+  position: absolute;
+  inset: 0;
+  cursor: pointer;
+  margin: 0;
+  width: 100%;
+  height: 100%;
+  opacity: 0;
+}
+.asset-pick small,
+.asset-list small {
+  display: block;
+  font-weight: 400;
+  color: #555d74;
+  line-height: 1.65;
+  font-size: 12px;
+}
+.asset-pick h2 small {
+  display: inline;
+}
+.asset-note {
+  display: flex;
+  gap: 9px;
+  align-items: flex-start;
+  border-radius: 10px;
+  padding: 12px 14px;
+  background: #fff6e7;
+  color: #76420a;
+  font-size: 13px;
+}
+.asset-note svg {
+  flex: none;
+  margin-top: 2px;
+}
+.asset-line {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  gap: 12px;
+  align-items: center;
+  border: 1px solid var(--line);
+  border-radius: 13px;
+  padding: 12px;
+  min-width: 0;
+  background: white;
+  color: var(--ink);
+}
+.asset-line b {
+  font-size: 14px;
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+.asset-line > svg {
+  color: #63549b;
+}
+.asset-line [data-kind] {
+  display: grid;
+  place-items: center;
+  width: 40px;
+  height: 44px;
+  border-radius: 11px;
+  background: #f0edff;
+  color: #6242ce;
+}
+.asset-line [data-kind="Images"] {
+  color: #007766;
+  background: #e3f7f4;
+}
+.asset-line [data-kind="Videos"] {
+  color: #1b5dac;
+  background: #e9f3ff;
+}
+.asset-line [data-kind="Documents"] {
+  color: #b53243;
+  background: #ffebef;
+}
+.asset-line button {
+  min-height: 40px;
+  padding: 7px 12px;
+  font-size: 13px;
+}
+.asset-line > button.plain {
+  padding: 9px;
+}
+.asset-line details {
+  border: none;
+  background: none;
+  padding: 0;
+  font-size: 12px;
+}
+.asset-line summary {
+  font-weight: 500;
+  color: #56478b;
+  padding: 6px 0;
+  cursor: pointer;
+}
+.asset-line code {
+  display: block;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+.asset-state {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 12px;
+  color: #89500f;
+  font-weight: 500;
+}
+.asset-state.clean {
+  color: #006952;
+}
+.asset-state.blocked {
+  color: #ac223e;
+}
+.asset-list select {
+  font-size: 13px;
+  width: auto;
+  min-height: 40px;
+  padding: 6px 10px;
+}
+@media (max-width: 640px) {
+  .asset-line {
+    padding: 10px;
+    gap: 9px;
+  }
+  .asset-line > button.outline {
+    grid-column: 1/-1;
+    width: 100%;
+  }
+  .asset-line [data-kind] {
+    width: 32px;
+    height: 38px;
+  }
+  .asset-drop {
+    padding: 18px 10px;
+  }
+}

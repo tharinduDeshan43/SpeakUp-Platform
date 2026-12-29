@@ -30,9 +30,10 @@ done
 if [[ ! -S "$dir/scan.sock" ]]; then docker logs "$name"; exit 1; fi
 CLAM_HOST='' CLAM_SOCKET="$dir/scan.sock" MARKER="$marker" node --env-file=.env --import tsx --input-type=module <<'JS'
 import {scan} from "./api/evidence.ts";
+import {ScanRejected} from "./api/scanner.ts";
 import assert from "node:assert/strict";
 await scan(Buffer.from("Clean synthetic control"));
-await assert.rejects(scan(Buffer.from(process.env.MARKER)),/File not accepted/);
+await assert.rejects(scan(Buffer.from(process.env.MARKER)),ScanRejected);
 await scan(Buffer.from("Second clean control"));
 console.log("ClamAV engine accepted both controls and rejected the synthetic marker.");
 JS

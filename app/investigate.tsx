@@ -21,10 +21,10 @@ import {
   Field,
   fd,
   Submit,
-  Upload,
   useData,
   useJob,
 } from "./ui";
+import { FileList, Upload } from "./attachments";
 import { Stats } from "./market";
 import { tracked } from "../shared/actions";
 function actionFor(c: any, senior: boolean, task?: { kind: string }) {
@@ -907,36 +907,33 @@ function CaseView({ me, refId, back }: any) {
           </form>
         )}
       </div>
-      {(me.enabled || c.files.length > 0) && (
-        <div className="card">
-          <h2>Evidence</h2>
-          {c.files.map((f: any) => (
-            <div key={f.id}>
-              <p>
-                {f.mime} · {Math.ceil(f.size / 1024)} KB · {date(f.created)}
-                <br />
-                SHA-256 {f.checksum}
-              </p>
+      {((me.enabled && !c.test) || c.files.length > 0) && (
+        <section className="card asset-pick">
+          <div className="row spread">
+            <h2>Evidence</h2>
+            {c.files.some((f: any) => f.scanState === "pending") && (
               <button
-                onClick={() =>
-                  j.run(async () => {
-                    const file = await send("download", { id: f.id });
-                    const a = document.createElement("a");
-                    a.href =
-                      "data:application/octet-stream;base64," + file.base64;
-                    a.download = f.id + ".bin";
-                    a.click();
-                  })
-                }
+                type="button"
+                className="outline"
+                disabled={j.busy}
+                onClick={() => j.run(d.reload)}
               >
-                Download original (.bin)
+                Refresh status
               </button>
-            </div>
-          ))}
+            )}
+          </div>
+          <FileList
+            files={c.files}
+            download={(id) => send("download", { id })}
+          />
           {me.enabled && !c.test && (
-            <Upload send={(base64) => change("upload", { base64 })} />
+            <Upload
+              ready={me.scannerReady !== false}
+              send={(base64) => send("upload", { base64 })}
+              onStored={d.reload}
+            />
           )}
-        </div>
+        </section>
       )}
       <details className="card">
         <summary>Audit history</summary>

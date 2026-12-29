@@ -42,6 +42,7 @@ try {
         const body = JSON.parse(json);
         if (
           body.action !== "upload" ||
+          json.includes("sample.jpg") ||
           Buffer.from(body.base64, "base64").length !== 5242880 ||
           Buffer.byteLength(json) > 7340032
         )

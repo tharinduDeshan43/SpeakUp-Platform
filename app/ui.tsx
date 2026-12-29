@@ -239,38 +239,3 @@ export function csv(name: string, rows: any[]) {
     "text/csv",
   );
 }
-export function Upload({ send }: { send: (base64: string) => Promise<any> }) {
-  const j = useJob();
-  return (
-    <form
-      onSubmit={(e) => {
-        e.preventDefault();
-        const form = e.currentTarget;
-        const file = new FormData(form).get("file") as File;
-        j.run(async () => {
-          if (!file.size || file.size > 5242880)
-            throw Object.assign(Error("Choose a non-empty file up to 5 MB."), {
-              status: 400,
-            });
-          const base64 = await new Promise<string>((ok, bad) => {
-            const reader = new FileReader();
-            reader.onload = () => ok(String(reader.result).split(",")[1]);
-            reader.onerror = bad;
-            reader.readAsDataURL(file);
-          });
-          await send(base64);
-          form.reset();
-        }, "Evidence stored.");
-      }}
-    >
-      <Field
-        name="file"
-        type="file"
-        label="Originals can contain identifying metadata. PDF, PNG, JPEG, OGG or WebM up to 5 MB."
-        accept=".pdf,.png,.jpg,.jpeg,.ogg,.webm"
-      />
-      <Submit busy={j.busy}>Upload evidence</Submit>
-      {j.feedback}
-    </form>
-  );
-}

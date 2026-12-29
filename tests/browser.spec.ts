@@ -186,6 +186,148 @@ test("mobile reporter, Arabic direction, keyboard input, intake and private repl
   await expect(page.getByText("Synthetic reply")).toBeVisible();
   await handler.close();
 });
+test("separate attachment failures, mailbox retry and authorized case files at phone widths", async ({
+  page,
+  browser,
+}) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto(site);
+  await button(page, "Submit a report").click();
+  await page.getByLabel("What happened?").fill("Synthetic upload exercise.");
+  await button(page, "Review").click();
+  const picker = page.getByLabel("Choose evidence files");
+  const image = await page.evaluate(() => {
+    const c = document.createElement("canvas");
+    c.width = 16;
+    c.height = 16;
+    const ctx = c.getContext("2d")!;
+    ctx.fillStyle = "#6041cc";
+    ctx.fillRect(0, 0, 16, 16);
+    return c.toDataURL("image/jpeg").split(",")[1];
+  });
+  const file = {
+    name: "private-phone-name.jpg",
+    mimeType: "image/jpeg",
+    buffer: Buffer.from(image, "base64"),
+  };
+  const broken = {
+    name: "broken.pdf",
+    mimeType: "application/pdf",
+    buffer: Buffer.from("%PDF-broken"),
+  };
+  await picker.setInputFiles([{ ...broken, name: "bad.exe" }]);
+  await expect(
+    page.getByRole("alert").filter({ hasText: "supported formats" }),
+  ).toBeVisible();
+  await picker.setInputFiles([file, broken]);
+  await expect(page.getByText(file.name)).toBeVisible();
+  await expect(page.getByText(broken.name)).toBeVisible();
+  expect(
+    await page.evaluate(
+      () => document.documentElement.scrollWidth <= innerWidth,
+    ),
+  ).toBeTruthy();
+  await page.screenshot({ path: ".local/assets-review.png", fullPage: true });
+  await button(page, "Send report").click();
+  await expect(page.getByText("Report received")).toBeVisible();
+  await expect(page.getByText(/Your report was saved/)).toBeVisible();
+  const ref = await page.locator("strong[dir=ltr]").first().innerText();
+  await button(page, "Open mailbox").click();
+  await expect(page.locator(".asset-list")).toContainText("JPEG");
+  await button(page, "Remove broken.pdf").click();
+  const sheet = await browser.newPage();
+  await sheet.setContent("<p>Fictional document</p>");
+  const pdf = {
+    name: "another-private-name.pdf",
+    mimeType: "application/pdf",
+    buffer: await sheet.pdf({ pageRanges: "1", width: "2in", height: "2in" }),
+  };
+  await sheet.close();
+  await picker.setInputFiles([pdf]);
+  await button(page, "Upload evidence").click();
+  await expect(page.locator(".asset-list")).toContainText("2 files");
+  await expect(page.getByText(file.name)).toHaveCount(0);
+  await expect(page.getByText(pdf.name)).toHaveCount(0);
+  await page.screenshot({ path: ".local/assets-mail.png", fullPage: true });
+  const handler = await browser.newPage();
+  await signin(handler, "intake");
+  await handler.getByLabel("Search").fill(ref);
+  await button(handler, ref).click();
+  const list = handler.locator(".asset-list");
+  await expect(list).toContainText("2 files");
+  await expect(list).not.toContainText("private-");
+  if (await list.getByText("Awaiting scan").count()) {
+    await expect(list.getByRole("button", { name: /Download/ })).toHaveCount(0);
+  } else {
+    const downloaded = handler.waitForEvent("download");
+    await list.getByRole("button", { name: /Download JPEG/ }).click();
+    expect((await downloaded).suggestedFilename()).toMatch(
+      /^evidence-.+\.jpg$/,
+    );
+  }
+  await handler.getByLabel("Filter files by type").selectOption("Documents");
+  await expect(list).not.toContainText("JPEG");
+  await handler.getByLabel("Filter files by type").selectOption("All");
+  // Record a short synthetic clip entirely in memory, without a camera or microphone.
+  const clip = await handler.evaluate(async () => {
+    const canvas = document.createElement("canvas");
+    canvas.width = 320;
+    canvas.height = 180;
+    document.body.appendChild(canvas);
+    const ctx = canvas.getContext("2d")!;
+    ctx.fillRect(0, 0, 320, 180);
+    const stream = canvas.captureStream(10);
+    try {
+      const recorder = new MediaRecorder(stream, {
+        mimeType: "video/webm;codecs=vp8",
+      });
+      const pieces: Blob[] = [];
+      recorder.ondataavailable = (event) => pieces.push(event.data);
+      const done = new Promise<void>((ok, bad) => {
+        recorder.onstop = () => ok();
+        recorder.onerror = bad;
+      });
+      recorder.start(250);
+      for (let i = 0; i < 16; i++) {
+        ctx.fillStyle = i % 2 ? "#f0f" : "#009";
+        ctx.fillRect(i * 8, 0, 24, 150);
+        (
+          stream.getVideoTracks()[0] as CanvasCaptureMediaStreamTrack
+        ).requestFrame();
+        await new Promise((r) => setTimeout(r, 100));
+      }
+      recorder.stop();
+      await done;
+      return Array.from(new Uint8Array(await new Blob(pieces).arrayBuffer()));
+    } finally {
+      stream.getTracks().forEach((track) => track.stop());
+      canvas.remove();
+    }
+  });
+  await handler.getByLabel("Choose evidence files").setInputFiles([
+    {
+      name: "staff-clip.webm",
+      mimeType: "video/webm",
+      buffer: Buffer.from(clip),
+    },
+  ]);
+  await button(handler, "Upload evidence").click();
+  await expect(list).toContainText("3 files");
+  await expect(list).toContainText("WebM");
+  await expect(list).toContainText("Case team");
+  await handler.setViewportSize({ width: 320, height: 844 });
+  expect(
+    await handler.evaluate(
+      () => document.documentElement.scrollWidth <= innerWidth,
+    ),
+  ).toBeTruthy();
+  await list.locator("..").screenshot({ path: ".local/assets-team.png" });
+  await button(page, "Refresh").click();
+  await expect(page.locator(".asset-list")).toContainText("2 files");
+  await expect(page.locator(".asset-list")).not.toContainText("Case team");
+  await handler.close();
+});
+
 test("owner cannot see cases and can open the correct channel", async ({
   page,
 }) => {

@@ -100,18 +100,27 @@ it("checks the scan protocol, rejection, timeout, encrypted storage and grant-bo
     const base64 = PNG.sync
       .write(new PNG({ width: 1, height: 1 }))
       .toString("base64");
-    const upload = () =>
+    const upload = (payload = base64) =>
       service("portal", "mail", {
         slug,
         ref,
         secret,
         action: "upload",
-        base64,
+        base64: payload,
       });
     const { id } = await upload();
-    expect(await readFile(".local/evidence/" + id, "utf8")).not.toContain(
-      base64,
-    );
+    const dir = await db.directory.findUniqueOrThrow({ where: { slug } });
+    expect(
+      await readFile(
+        [".local/evidence/v2", dir.id, ref, "images", id].join("/"),
+        "utf8",
+      ),
+    ).not.toContain(base64);
+    expect(await upload()).toMatchObject({
+      id,
+      duplicate: true,
+      scanState: "clean",
+    });
     const session = async (site: string) => {
       const { id: tenant } = await db.directory.findUniqueOrThrow({
         where: { slug: site },
@@ -143,10 +152,13 @@ it("checks the scan protocol, rejection, timeout, encrypted storage and grant-bo
     await expect(
       service("portal", "mail", { slug, ref, secret, action: "download", id }),
     ).rejects.toThrow();
+    const different = PNG.sync
+      .write(new PNG({ width: 3, height: 1 }))
+      .toString("base64");
     verdict = "stream: Synthetic blocked file FOUND\0";
-    await expect(upload()).rejects.toThrow("File not accepted");
+    await expect(upload(different)).rejects.toThrow("File not accepted");
     verdict = "";
-    await expect(upload()).rejects.toThrow("File not accepted");
+    await expect(upload(different)).rejects.toThrow("File not accepted");
     expect(
       (await service("staff", "case", { action: "detail", ref }, staff)).files,
     ).toHaveLength(1);

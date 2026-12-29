@@ -1,4 +1,5 @@
 @import "tailwindcss" source(none);
+@import "./attachments.css";
 @source "./";
 :root {
   --ink: #151735;

@@ -12,7 +12,12 @@ import { resolve } from "node:path";
 import { randomBytes } from "node:crypto";
 import { ZodError } from "zod";
 import { Problem, db, origins, Surface, limit, scope, serialize } from "./base";
-import { prepareScanner } from "./evidence";
+import {
+  prepareScanner,
+  prepareStorage,
+  scanPending,
+  enabled,
+} from "./evidence";
 import { pushNotices } from "./outbox";
 import { reminders } from "./cases";
 import { service } from "./service";
@@ -189,6 +194,7 @@ app.use(
     res.status(400).json({ error: "Invalid or oversized request." });
   },
 );
+await prepareStorage();
 await prepareScanner();
 const nest = await NestFactory.create(Root, new ExpressAdapter(app), {
   bodyParser: false,
@@ -242,8 +248,32 @@ async function tick() {
   }
 }
 const timer = setInterval(tick, 60000);
+// Scanner stalls must not delay reminders, notifications or report intake.
+let scanBusy = false;
+async function drainFiles() {
+  if (scanBusy) return;
+  scanBusy = true;
+  try {
+    if (!enabled) await prepareScanner();
+    if (!enabled) return;
+    for (const { id } of await db.directory.findMany({
+      select: { id: true },
+    })) {
+      await scanPending(id).catch(() =>
+        console.error("Attachment check postponed."),
+      );
+    }
+  } catch {
+    console.error("Attachment queue unavailable.");
+  } finally {
+    scanBusy = false;
+  }
+}
+const scanTimer = setInterval(drainFiles, 60000);
+void drainFiles();
 process.on("SIGTERM", async () => {
   clearInterval(timer);
+  clearInterval(scanTimer);
   for (const server of servers) server.close();
   await nest.close();
   await db.$disconnect();

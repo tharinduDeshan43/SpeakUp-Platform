@@ -38,14 +38,15 @@ async function run() {
       status.healthy !== true ||
       status.revision !== sha ||
       status.invitationsEnabled !== true ||
-      typeof status.evidenceEnabled !== "boolean"
+      status.evidenceEnabled !== true ||
+      typeof status.evidenceScannerReady !== "boolean"
     )
       throw Error();
     if (a === "company")
       console.log(
-        status.evidenceEnabled
+        status.evidenceScannerReady
           ? "Local evidence scanner ready."
-          : "Text intake available. Local evidence scanner unavailable.",
+          : "Private attachment queue ready. Downloads locked pending a scan.",
       );
   }
   for (const a of ["company", "platform"]) await probe(a + "/api/me", 401);
@@ -56,6 +57,8 @@ async function run() {
     !bundle.includes("/platform") ||
     !bundle.includes("Reporting forms") ||
     !bundle.includes("New form") ||
+    !bundle.includes("Choose evidence files") ||
+    !bundle.includes("Awaiting scan") ||
     !bundle.includes("Check your email") ||
     bundle.includes("Fictional data only")
   )

@@ -1,14 +1,20 @@
-import { connect } from "node:net";
-import { execFile } from "node:child_process";
-import { existsSync } from "node:fs";
 import { createHash, randomUUID } from "node:crypto";
-import { mkdir, writeFile, readFile } from "node:fs/promises";
+import {
+  mkdir,
+  writeFile,
+  readFile,
+  statfs,
+  lstat,
+  unlink,
+} from "node:fs/promises";
+import { join } from "node:path";
 import {
   S3Client,
   GetObjectCommand,
   PutObjectCommand,
 } from "@aws-sdk/client-s3";
-import type { Incident, Member } from "@prisma/client";
+import type { Incident, Member, Evidence } from "@prisma/client";
+import { z } from "zod";
 import {
   Tx,
   check,
@@ -16,236 +22,203 @@ import {
   read,
   audit,
   env,
-  Problem,
-  str,
   handler,
   notify,
+  scope,
+  serialize,
 } from "./base";
-import { z } from "zod";
-const scannerHost = env.CLAM_HOST;
-let scannerSocket = env.CLAM_SOCKET;
-let scannerCommand: string | undefined;
-let scanning = false;
-if (
-  scannerSocket &&
-  (scannerHost ||
-    !scannerSocket.startsWith("/") ||
-    scannerSocket.includes(".."))
-)
-  throw Error("Set one absolute local clamd socket or one scanner host.");
-if (
-  scannerHost &&
-  scannerHost !== "127.0.0.1" &&
-  scannerHost !== "localhost" &&
-  !(env.COMPOSE_LOCAL === "true" && scannerHost === "scanner")
-)
-  throw Error("Use a local ClamAV service or the isolated Compose scanner.");
-export let enabled = !!(scannerHost || scannerSocket);
-const scannerPort = z.coerce
-  .number()
-  .int()
-  .min(1)
-  .max(65535)
-  .parse(env.CLAM_PORT || 3310);
+import { scan, enabled, ScanRejected } from "./scanner";
+import { validate } from "./file-types";
+import { caseLimit, caseCount, fileLimit } from "../shared/assets";
+import { evidenceKey } from "../shared/evidence-key.mjs";
+export { validate } from "./file-types";
+export { scan, enabled, prepareScanner } from "./scanner";
+export let uploadsEnabled = env.EVIDENCE_UPLOADS !== "off";
 const s3 = env.S3_BUCKET
   ? new S3Client({ endpoint: env.S3_ENDPOINT, forcePathStyle: true })
   : null;
 const sha = (data: Buffer) => createHash("sha256").update(data).digest("hex");
-export function validate(data: Buffer) {
-  check(
-    data.length > 0 && data.length <= 5242880,
-    "Upload a file up to 5 MB.",
-    400,
-  );
-  for (const [sig, type] of [
-    ["89504e470d0a1a0a", "image/png"],
-    ["ffd8ff", "image/jpeg"],
-    ["255044462d", "application/pdf"],
-    ["4f676753", "audio/ogg"],
-    ["1a45dfa3", "video/webm"],
-  ]) {
-    if (data.subarray(0, sig.length / 2).toString("hex") === sig) return type;
-  }
-  throw new Problem("Unsupported file format.", 400);
-}
-// Discover only the host's standard local ClamAV services. Never send evidence to an external API.
-export async function prepareScanner() {
-  if (env.PRIVATE_TEST_SOCKETS !== "true" || process.platform !== "linux")
-    return;
-  const sample = Buffer.from("SpeakUp startup check. Synthetic text only.");
-  const explicit = !!(scannerHost || scannerSocket);
-  enabled = false;
-  if (explicit) {
-    try {
-      await streamScan(sample);
-      enabled = true;
-    } catch {
-      /* Keep text intake available. */
-    }
-    return;
-  }
-  for (const path of [
-    "/run/clamav/clamd.ctl",
-    "/run/clamav/clamd.sock",
-    "/run/clamd.scan/clamd.sock",
-  ]) {
-    if (!existsSync(path)) continue;
-    scannerSocket = path;
-    try {
-      await streamScan(sample);
-      enabled = true;
-      return;
-    } catch {
-      scannerSocket = undefined;
-    }
-  }
-  const program = "/usr/bin/clamscan";
-  if (existsSync(program)) {
-    try {
-      await commandScan(program, sample);
-      scannerCommand = program;
-      enabled = true;
-    } catch {
-      /* No usable definitions or permission. */
-    }
-  }
-}
-function commandScan(program: string, data: Buffer) {
-  check(!scanning, "Scanner busy. Try again in a moment.", 503);
-  scanning = true;
-  return new Promise<void>((resolve, reject) => {
-    const child = execFile(
-      program,
-      ["--stdout", "--no-summary", "-"],
-      {
-        timeout: 14000,
-        killSignal: "SIGKILL",
-        maxBuffer: 4096,
-        env: { NODE_ENV: "production", LANG: "C", PATH: "/usr/bin:/bin" },
-      },
-      (error, out) => {
-        if (!error && out.trim() === "stdin: OK") resolve();
-        else
-          reject(
-            new Problem(
-              "File not accepted. Try again later or continue with text.",
-              503,
-            ),
-          );
-      },
+
+const root = join(".local", "evidence");
+const workspaceLimit = 250 * 1024 * 1024;
+const context = (f: Pick<Evidence, "tenant" | "ref" | "id">) =>
+  f.tenant + f.ref + f.id;
+
+async function store(
+  f: Pick<Evidence, "id" | "tenant" | "ref" | "mime" | "storage">,
+  base64: string,
+) {
+  const key = evidenceKey(f);
+  const encrypted = seal(context(f), base64);
+  if (s3) {
+    await s3.send(
+      new PutObjectCommand({
+        Bucket: env.S3_BUCKET,
+        Key: key,
+        Body: encrypted,
+        IfNoneMatch: "*",
+      }),
     );
-    child.stdin?.on("error", () => child.kill()).end(data);
-  }).finally(() => {
-    scanning = false;
-  });
+    return;
+  }
+  // The private .local directory is shared across releases. Never use public_html.
+  await writePrivate(key, encrypted);
 }
-export function scan(data: Buffer) {
-  check(enabled, "Uploads unavailable. Continue with text.", 503);
-  return scannerCommand ? commandScan(scannerCommand, data) : streamScan(data);
+async function writePrivate(key: string, encrypted: string) {
+  const path = join(root, key);
+  let dir = root;
+  const folders = key.split("/").slice(0, -1);
+  for (const part of ["", ...folders]) {
+    dir = join(dir, part);
+    await mkdir(dir, { recursive: true, mode: 0o700 });
+    const st = await lstat(dir);
+    check(
+      st.isDirectory() &&
+        (process.platform === "win32" || (st.mode & 0o077) === 0),
+      "Private storage unavailable.",
+      503,
+    );
+  }
+  const disk = await statfs(root);
+  check(
+    disk.bavail * disk.bsize > 512 * 1024 * 1024 + encrypted.length,
+    "Storage full. Continue with text.",
+    507,
+  );
+  await writeFile(path, encrypted, { flag: "wx", mode: 0o600 });
 }
-function streamScan(data: Buffer) {
-  return new Promise<void>((resolve, reject) => {
-    const socket = scannerSocket
-      ? connect(scannerSocket)
-      : connect(scannerPort, scannerHost);
-    const deadline = setTimeout(() => fail(), 6000);
-    const fail = () => {
-      clearTimeout(deadline);
-      socket.destroy();
-      reject(
-        new Problem(
-          "File not accepted. Try again later or continue with text.",
-          503,
-        ),
-      );
-    };
-    socket.setTimeout(6000, fail).on("error", fail);
-    let result = "";
-    socket
-      .on("connect", () => {
-        const length = Buffer.alloc(4);
-        length.writeUInt32BE(data.length);
-        socket.write(
-          Buffer.concat([
-            Buffer.from("zINSTREAM\0"),
-            length,
-            data,
-            Buffer.alloc(4),
-          ]),
-        );
-      })
-      .on("data", (d) => {
-        result += d.toString();
-        if (result.length > 1024) return fail();
-        if (result.includes("\0")) {
-          if (result === "stream: OK\0") {
-            clearTimeout(deadline);
-            socket.destroy();
-            resolve();
-          } else fail();
-        }
-      })
-      .on("close", () => {
-        if (result !== "stream: OK\0") fail();
-      });
-  });
+
+// Exercise the actual private release volume with a disposable encrypted
+// control. No case, user, notification or external service is involved.
+export async function prepareStorage() {
+  if (s3 || !uploadsEnabled) return;
+  const key = "v2/.check-" + randomUUID();
+  const path = join(root, key);
+  try {
+    const value = randomUUID();
+    await writePrivate(key, seal(key, value));
+    try {
+      check(read(key, await readFile(path, "utf8")) === value);
+    } finally {
+      await unlink(path);
+    }
+  } catch {
+    uploadsEnabled = false;
+    console.error(
+      "Private storage check failed. Text reporting remains available.",
+    );
+  }
+}
+async function original(f: Evidence) {
+  const key = evidenceKey(f);
+  let encrypted: string;
+  if (f.storage === "s3" || f.storage === "s3-v2") {
+    check(s3, "Storage unavailable.", 503);
+    const object = await s3.send(
+      new GetObjectCommand({ Bucket: env.S3_BUCKET, Key: key }),
+    );
+    check(
+      object.Body && (object.ContentLength ?? Infinity) < 10000000,
+      "File unavailable.",
+      409,
+    );
+    encrypted = await object.Body.transformToString();
+  } else {
+    const path = join(root, key);
+    const info = await lstat(path);
+    check(info.isFile() && info.size < 10000000, "File unavailable.", 409);
+    encrypted = await readFile(path, "utf8");
+  }
+  const bytes = Buffer.from(read(context(f), encrypted), "base64");
+  check(
+    bytes.length === f.size && sha(bytes) === f.checksum,
+    "Integrity check failed.",
+    409,
+  );
+  return bytes;
 }
 export async function evidence(tx: Tx, c: Incident, b: any, m?: Member) {
-  const { tenant, ref } = c,
-    ctx = tenant + ref;
+  const { tenant, ref } = c;
   if (b.action === "download") {
     check(m);
     const f = await tx.evidence.findUniqueOrThrow({
-      where: { tenant_ref_id: { tenant, ref, id: str().parse(b.id) } },
+      where: { tenant_ref_id: { tenant, ref, id: z.uuid().parse(b.id) } },
     });
-    const encrypted =
-      f.storage === "s3"
-        ? (
-            await s3!.send(
-              new GetObjectCommand({ Bucket: env.S3_BUCKET, Key: f.id }),
-            )
-          ).Body!.transformToString()
-        : readFile(".local/evidence/" + f.id, "utf8");
-    const base64 = read(ctx + f.id, await encrypted);
     check(
-      sha(Buffer.from(base64, "base64")) === f.checksum,
-      "Integrity check failed.",
-      409,
+      f.scanState === "clean",
+      "This file has not passed its security check.",
+      423,
     );
+    const bytes = await original(f);
     await audit(tx, tenant, m.id, "Evidence downloaded " + f.id, ref);
-    return { base64, mime: f.mime };
+    return { base64: bytes.toString("base64"), mime: f.mime };
   }
-  check(enabled, "Uploads unavailable. Continue with text.", 503);
+  check(uploadsEnabled, "Uploads unavailable. Continue with text.", 503);
   check(!c.test, "Upload evidence on a submitted report.", 409);
-  const base64 = z.string().max(6990508).base64().parse(b.base64);
+  const base64 = z
+    .string()
+    .max(Math.ceil(fileLimit / 3) * 4)
+    .base64()
+    .parse(b.base64);
   const data = Buffer.from(base64, "base64"),
     mime = validate(data);
-  await scan(data);
-  const id = randomUUID(),
-    encrypted = seal(ctx + id, base64);
-  if (s3)
-    await s3.send(
-      new PutObjectCommand({ Bucket: env.S3_BUCKET, Key: id, Body: encrypted }),
-    );
-  else {
-    await mkdir(".local/evidence", { recursive: true, mode: 0o700 });
-    await writeFile(".local/evidence/" + id, encrypted, {
-      flag: "wx",
-      mode: 0o600,
-    });
-  }
-  await tx.evidence.create({
-    data: {
-      tenant,
-      ref,
-      id,
-      checksum: sha(data),
-      mime,
-      size: data.length,
-      storage: s3 ? "s3" : "local",
-    },
+  const source = m ? "staff" : "reporter";
+  const checksum = sha(data);
+  // Both write paths already serialize per tenant. Keep identical retries idempotent
+  // within one source without revealing the other side's attachment history.
+  const found = await tx.evidence.findFirst({
+    where: { tenant, ref, source, checksum },
+    select: { id: true, scanState: true },
   });
-  await audit(tx, tenant, m?.id || "reporter", "Evidence stored " + id, ref);
+  if (found) return { ...found, duplicate: true };
+  const usage = await tx.evidence.aggregate({
+    where: { tenant, ref },
+    _count: true,
+    _sum: { size: true },
+  });
+  check(
+    usage._count < caseCount &&
+      (usage._sum.size ?? 0) + data.length <= caseLimit,
+    "This case has reached its file limit. Continue with text.",
+    409,
+  );
+  const company = await tx.evidence.aggregate({
+    where: { tenant },
+    _sum: { size: true },
+    _count: true,
+  });
+  check(
+    (company._sum.size ?? 0) + data.length <= workspaceLimit &&
+      company._count < 2500,
+    "Workspace storage is full. Continue with text.",
+    507,
+  );
+  // A known offline scanner permits sealed, locked intake only. Never downgrade
+  // an actual rejection, malformed verdict or timeout to an accepted file.
+  const immediate = enabled;
+  if (immediate) await scan(data);
+  const id = randomUUID();
+  const file = {
+    id,
+    tenant,
+    ref,
+    source,
+    mime,
+    checksum,
+    size: data.length,
+    storage: s3 ? "s3-v2" : "local-v2",
+    scanState: immediate ? "clean" : "pending",
+    checkedAt: immediate ? new Date() : null,
+  };
+  await tx.evidence.create({ data: file });
+  await audit(
+    tx,
+    tenant,
+    m?.id || "reporter",
+    (immediate ? "Evidence scanned and stored " : "Evidence pending scan ") +
+      id,
+    ref,
+  );
   if (!m && !c.quarantined) {
     const access = await tx.access.findMany({
       where: { tenant, ref, excluded: false },
@@ -257,5 +230,55 @@ export async function evidence(tx: Tx, c: Incident, b: any, m?: Member) {
     for (const member of members.filter(handler))
       await notify(tx, member, "Evidence added", ref);
   }
-  return { id };
+
+  await store(file, data.toString("base64"));
+  return { id, scanState: file.scanState };
+}
+
+// Read in a tenant scope, then scan without holding a case/session transaction.
+// Only a clean verdict for these exact, integrity-checked bytes unlocks a file.
+export async function scanPending(tenant: string) {
+  if (!enabled) return;
+  const batch = await scope(tenant, (tx) =>
+    tx.evidence.findMany({
+      where: { tenant, scanState: "pending" },
+      orderBy: [
+        { checkedAt: { sort: "asc", nulls: "first" } },
+        { created: "asc" },
+      ],
+      take: 3,
+    }),
+  );
+  for (const file of batch) {
+    let state = "pending";
+    try {
+      const bytes = await original(file);
+      check(validate(bytes) === file.mime);
+      await scan(bytes);
+      state = "clean";
+    } catch (error) {
+      if (error instanceof ScanRejected) state = "blocked";
+    }
+    await scope(tenant, async (tx) => {
+      await serialize(tx, tenant);
+      const result = await tx.evidence.updateMany({
+        where: {
+          tenant,
+          ref: file.ref,
+          id: file.id,
+          checksum: file.checksum,
+          scanState: "pending",
+        },
+        data: { scanState: state, checkedAt: new Date() },
+      });
+      if (result.count && state !== "pending")
+        await audit(
+          tx,
+          tenant,
+          "system",
+          "Evidence scan " + state + " " + file.id,
+          file.ref,
+        );
+    });
+  }
 }

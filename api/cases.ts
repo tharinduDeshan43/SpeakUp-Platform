@@ -547,6 +547,18 @@ export async function mailbox(tx: Tx, tenant: string, b: any) {
     stage: fresh.stage,
     description: JSON.parse(read(tenant + ref, c.content)).description,
     optedOut: fresh.optedOut,
+    files: await tx.evidence.findMany({
+      where: { tenant, ref, source: "reporter" },
+      select: {
+        id: true,
+        created: true,
+        size: true,
+        mime: true,
+        source: true,
+        scanState: true,
+      },
+      orderBy: { created: "desc" },
+    }),
     messages: messages.map((x) => ({
       kind: x.kind,
       text: read(tenant + ref, x.text),
@@ -657,9 +669,13 @@ export async function handle(tx: Tx, m: Member, b: any) {
     const { digest, content, ...fields } = c;
     const files = await tx.evidence.findMany({
       where: data,
+      orderBy: { created: "desc" },
       select: {
         id: true,
         checksum: true,
+        source: true,
+        scanState: true,
+        checkedAt: true,
         size: true,
         mime: true,
         created: true,

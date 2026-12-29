@@ -1,4 +1,5 @@
 "use client";
+import { FileList, FilePicker, Upload, sendFiles } from "./attachments";
 import { Questionnaire } from "./questionnaire";
 import { AccessLayout } from "./art";
 import { useEffect, useState } from "react";
@@ -22,7 +23,6 @@ import {
   Submit,
   useData,
   useJob,
-  Upload,
   date,
 } from "./ui";
 const translations: Record<string, string> = {
@@ -114,7 +114,10 @@ function Site({ slug, form = "" }: { slug: string; form?: string }) {
     [category, selectCategory] = useState(""),
     [body, setBody] = useState<any>({}),
     [credentials, save] = useState<any>({}),
-    [box, setBox] = useState<any>();
+    [box, setBox] = useState<any>(),
+    [files, setFiles] = useState<File[]>([]),
+    [status, progress] = useState(""),
+    [problems, fail] = useState<string[]>([]);
   const j = useJob();
   const c = data?.config,
     l = lang || c?.languages[0] || "en",
@@ -352,11 +355,25 @@ function Site({ slug, form = "" }: { slug: string; form?: string }) {
               )
                 ? "Possible contact details detected. "
                 : ""}
-              Review dates, names and details that might identify you.{" "}
-              {data.enabled
-                ? "Attach evidence in the mailbox after submission."
-                : "Only text reporting is available here."}
+              Review dates, names and details that might identify you.
             </div>
+            {data.enabled && (
+              <div className="asset-pick">
+                <h2>
+                  Supporting files <small>Optional</small>
+                </h2>
+                <p>
+                  Your report is saved first. You can also attach files later in
+                  your mailbox.
+                </p>
+                <FilePicker
+                  files={files}
+                  setFiles={setFiles}
+                  disabled={j.busy}
+                  ready={data.scannerReady !== false}
+                />
+              </div>
+            )}
             <div className="flow">
               <button
                 disabled={j.busy}
@@ -381,6 +398,22 @@ function Site({ slug, form = "" }: { slug: string; form?: string }) {
                     save({ ref: r.ref, secret: body.secret });
                     setBody({});
                     go("receipt");
+                    if (files.length) {
+                      const result = await sendFiles(
+                        files,
+                        (base64) =>
+                          mail({
+                            ref: r.ref,
+                            secret: body.secret,
+                            action: "upload",
+                            base64,
+                          }),
+                        progress,
+                      );
+                      progress(result.summary);
+                      fail(result.problems);
+                      setFiles(result.failed);
+                    }
                   })
                 }
               >
@@ -399,6 +432,19 @@ function Site({ slug, form = "" }: { slug: string; form?: string }) {
             <strong dir="ltr">{credentials.ref}</strong>
             <small>{t[10]}</small>
             <strong dir="ltr">{credentials.secret}</strong>
+            <div aria-live="polite">
+              {status && <p className={j.busy ? "" : "success"}>{status}</p>}
+              {problems.length > 0 && (
+                <div role="alert" className="error">
+                  <b>
+                    Your report was saved. Check these files in your mailbox.
+                  </b>
+                  {problems.map((p, i) => (
+                    <p key={i}>{p}</p>
+                  ))}
+                </div>
+              )}
+            </div>
             <button disabled={j.busy} onClick={follow}>
               {t[11]}
             </button>
@@ -469,8 +515,19 @@ function Site({ slug, form = "" }: { slug: string; form?: string }) {
               <Field name="text" label="Your message" area maxLength={10000} />
               <Submit busy={j.busy}>Send message</Submit>
             </form>
-            {data.enabled && (
-              <Upload send={(base64) => mail({ action: "upload", base64 })} />
+            {(data.enabled || box.files?.length > 0) && (
+              <section className="asset-pick">
+                <h2>Your files</h2>
+                <FileList files={box.files || []} />
+                {data.enabled && (
+                  <Upload
+                    ready={data.scannerReady !== false}
+                    send={(base64) => mail({ action: "upload", base64 })}
+                    onStored={async () => setBox(await mail({}))}
+                    initial={files}
+                  />
+                )}
+              </section>
             )}
             {!box.optedOut && (
               <button
@@ -489,6 +546,7 @@ function Site({ slug, form = "" }: { slug: string; form?: string }) {
         {page !== "home" && (
           <button
             className="plain"
+            disabled={j.busy}
             onClick={() => {
               if (
                 !["report", "review", "receipt"].includes(page) ||

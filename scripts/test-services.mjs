@@ -113,7 +113,10 @@ if (e.CLAM_HOST || e.CLAM_SOCKET) {
       )),
     "Local ClamAV PING",
   );
-} else console.log("OFF  ClamAV and evidence uploads. Text reports available.");
+} else
+  console.log(
+    "No explicit scanner configured. Check the running scanner status. Unscanned files remain locked.",
+  );
 let db;
 try {
   const u = new URL(e.DATABASE_URL);

@@ -32,7 +32,7 @@ import {
 } from "./accounts";
 import { handle, visible, mailbox, submit, recovery } from "./cases";
 import { campaigns, respond, ethics } from "./programs";
-import { enabled } from "./evidence";
+import { enabled, uploadsEnabled } from "./evidence";
 import { localMail } from "./delivery";
 import { testInbox } from "./resend-test";
 import { checkoutClient } from "./stripe";
@@ -58,7 +58,8 @@ export async function service(
       ? {
           healthy: true,
           revision,
-          evidenceEnabled: enabled,
+          evidenceEnabled: uploadsEnabled,
+          evidenceScannerReady: enabled,
           invitationsEnabled: invitationsEnabled(),
         }
       : { healthy: true };
@@ -99,7 +100,8 @@ export async function service(
           name: "formName" in w ? w.name + " · " + w.formName : w.name,
           version: w.version,
           config: settings.parse(w.published),
-          enabled,
+          enabled: uploadsEnabled,
+          scannerReady: enabled,
         };
       if (op === "report") return submit(tx, tenant, b);
       if (op === "mail") return mailbox(tx, tenant, b);
@@ -204,11 +206,15 @@ export async function service(
           ],
           [
             "Evidence scanning",
-            enabled ? "Scanner configured" : "Off · text reporting available",
+            enabled
+              ? "Scanner connected"
+              : uploadsEnabled
+                ? "Offline · files locked until scanned"
+                : "Off",
           ],
           [
             "Evidence storage",
-            enabled
+            uploadsEnabled
               ? process.env.S3_BUCKET
                 ? "S3 configured"
                 : "Local encrypted files"
@@ -236,7 +242,8 @@ export async function service(
         company: w.name,
         site,
         version: w.version,
-        enabled,
+        enabled: uploadsEnabled,
+        scannerReady: enabled,
       };
       if (role === "Owner") {
         const invitations = await tx.notice.findMany({
