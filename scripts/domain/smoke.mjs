@@ -18,7 +18,8 @@ const browser = await chromium.launch({
 try {
   const page = await browser.newPage({ viewport: { width: 390, height: 844 } });
   const errors = [];
-  let uploadChecked = false;
+  let uploaded = 0,
+    attempts = 0;
   page.setDefaultTimeout(6000);
   page.on("pageerror", (e) => errors.push(e.message.slice(0, 90)));
   await page.route("**/*", async (r) => {
@@ -34,22 +35,6 @@ try {
         contentType: path.endsWith(".js") ? "text/javascript" : "text/css",
       });
     if (path.includes("/api/")) {
-      if (
-        path === "report/api/mail" &&
-        r.request().headers()["content-type"] === "application/json"
-      ) {
-        const json = r.request().postData() || "";
-        const body = JSON.parse(json);
-        if (
-          body.action !== "upload" ||
-          json.includes("sample.jpg") ||
-          Buffer.from(body.base64, "base64").length !== 5242880 ||
-          Buffer.byteLength(json) > 7340032
-        )
-          errors.push("Upload size or action mismatch");
-        uploadChecked = true;
-        return r.fulfill({ json: { id: "synthetic" } });
-      }
       const form = new URLSearchParams(r.request().postData() || "");
       if (
         !form.has("payload") ||
@@ -60,6 +45,35 @@ try {
       )
         errors.push("Invalid preview form encoding");
       const op = path.split("/").pop();
+      const body = JSON.parse(form.get("payload"));
+      if (path === "report/api/mail" && body.action === "upload") {
+        if (
+          r.request().postDataBuffer().length >= 1024 * 1024 ||
+          JSON.stringify(body).includes("sample.jpg")
+        )
+          errors.push("Upload size or filename mismatch");
+        if (++attempts === 1)
+          return r.fulfill({
+            status: 403,
+            contentType: "text/html",
+            body: "<h1>Forbidden</h1>",
+          });
+        if (attempts === 2) return r.fulfill({ json: {} });
+        const part = body.part;
+        const bytes = Buffer.from(body.base64, "base64");
+        if (
+          part.offset !== uploaded ||
+          (uploaded && part.id !== "transfer") ||
+          !bytes.equals(Buffer.alloc(bytes.length, 255))
+        )
+          errors.push("Missing or out-of-order file part");
+        uploaded += body.base64.length;
+        if (uploaded < part.total)
+          return r.fulfill({ json: { uploadId: "transfer", next: uploaded } });
+        if (uploaded !== Math.ceil(5242880 / 3) * 4)
+          errors.push("Incomplete file");
+        return r.fulfill({ json: { id: "synthetic", scanState: "pending" } });
+      }
       if (op === "me")
         return r.fulfill({ status: 401, json: { error: "Signed out" } });
       if (op === "email-mode") return r.fulfill({ json: { personal: true } });
@@ -183,11 +197,16 @@ try {
     mimeType: "image/jpeg",
     buffer: Buffer.alloc(5242880, 255),
   });
-  await page.getByRole("button", { name: "Upload evidence" }).click();
+  const upload = page.getByRole("button", { name: "Upload evidence" });
+  await upload.click();
+  await page.getByText(/HTTP 403/).waitFor();
+  await upload.click();
+  await page.getByText(/No upload receipt/).waitFor();
+  await upload.click();
   await page
-    .getByText("Evidence stored.", { exact: true })
+    .getByText("Evidence stored. 1 awaiting scan.", { exact: true })
     .waitFor({ timeout: 20000 });
-  assert.ok(uploadChecked);
+  assert.equal(uploaded, Math.ceil(5242880 / 3) * 4);
   await page.goto(root + "/company/register");
   await page.getByLabel("Company legal name").waitFor();
   await page.getByLabel("Administrator email").waitFor();

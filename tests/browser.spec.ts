@@ -268,49 +268,32 @@ test("separate attachment failures, mailbox retry and authorized case files at p
   await handler.getByLabel("Filter files by type").selectOption("Documents");
   await expect(list).not.toContainText("JPEG");
   await handler.getByLabel("Filter files by type").selectOption("All");
-  // Record a short synthetic clip entirely in memory, without a camera or microphone.
-  const clip = await handler.evaluate(async () => {
-    const canvas = document.createElement("canvas");
-    canvas.width = 320;
-    canvas.height = 180;
-    document.body.appendChild(canvas);
-    const ctx = canvas.getContext("2d")!;
-    ctx.fillRect(0, 0, 320, 180);
-    const stream = canvas.captureStream(10);
-    try {
-      const recorder = new MediaRecorder(stream, {
-        mimeType: "video/webm;codecs=vp8",
-      });
-      const pieces: Blob[] = [];
-      recorder.ondataavailable = (event) => pieces.push(event.data);
-      const done = new Promise<void>((ok, bad) => {
-        recorder.onstop = () => ok();
-        recorder.onerror = bad;
-      });
-      recorder.start(250);
-      for (let i = 0; i < 16; i++) {
-        ctx.fillStyle = i % 2 ? "#f0f" : "#009";
-        ctx.fillRect(i * 8, 0, 24, 150);
-        (
-          stream.getVideoTracks()[0] as CanvasCaptureMediaStreamTrack
-        ).requestFrame();
-        await new Promise((r) => setTimeout(r, 100));
-      }
-      recorder.stop();
-      await done;
-      return Array.from(new Uint8Array(await new Blob(pieces).arrayBuffer()));
-    } finally {
-      stream.getTracks().forEach((track) => track.stop());
-      canvas.remove();
-    }
-  });
+  // A decoded-and-verified silent 32x24 VP8 canvas sample. Live capture can
+  // produce an empty file in a background tab, leaving the picker disabled.
+  const clip = Buffer.from(
+    "GkXfo59ChoEBQveBAULygQRC84EIQoKEd2VibUKHgQRChYECGFOAZwEAAAAAAAJMEU2bdLlNu4tTq4QV" +
+      "SalmU6yBbk27i1OrhBZUrmtTrIGTTbuLU6uEH0O2dVOsgdRNu4xTq4QcU7trU6yCAjrsrgAAAAAAAAAA" +
+      "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAVSalmoCrXsYMPQkBEiYRELwU/TYCG" +
+      "Q2hyb21lV0GGQ2hyb21lFlSua7yuuteBAXPFh+7FY+AfHluDgQFV7oEBhoVWX1ZQOOCdsIEguoEYU8CB" +
+      "AVWwkFWxgQFVuYECVbqBDVW7gQEfQ7Z1AQAAAAAAAVrngQCg5aG4gQAAAHACAJ0BKiAAGAAABwiFhYiZ" +
+      "hIgBJBATp5YzMxbA/v+neT//lFH//5RR//+UUf/lE9RRPwB1oaimpu6BAaWhUAIAnQEqIAAYAAAHCIWF" +
+      "iJmEiAEkEAA8h55OAP7/uoMAoLehloEA6ADRAQAAEAkgAMAAwsF/oABDgAB1oZmml+6BAaWS0QEAABAJ" +
+      "IADAAMLBf6AAQ4AA+4EAoPuh2oEB0QBxBAAAEAkgAMBADIifAfwB/YD+A84zoL2B/YD+A5/2ZM3k5sAI" +
+      "cP7yiH/986pceU/+Mnm3sF/UreK6O+lVoT9Z/GhvmAV3ZpV5JL/jBfqK9+JvpjzKAHWhmaaX7oEBpZLR" +
+      "AQAAEAkgAMAAwsF/oABDgAD7geiguKGWgQK8ANEBAAAQCSAAwADCwX+gAEOAAHWhmaaX7oEBpZLRAQAA" +
+      "EAkgAMAAwsF/oABDgAD7ggHRHFO7a427i7OBALeG94EB8YHU",
+    "base64",
+  );
   await handler.getByLabel("Choose evidence files").setInputFiles([
     {
       name: "staff-clip.webm",
       mimeType: "video/webm",
-      buffer: Buffer.from(clip),
+      buffer: clip,
     },
   ]);
+  await expect(
+    handler.getByText("staff-clip.webm", { exact: true }),
+  ).toBeVisible();
   await button(handler, "Upload evidence").click();
   await expect(list).toContainText("3 files");
   await expect(list).toContainText("WebM");

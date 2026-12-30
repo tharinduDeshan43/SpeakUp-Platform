@@ -30,6 +30,7 @@ import {
 import { scan, enabled, ScanRejected } from "./scanner";
 import { validate } from "./file-types";
 import { caseLimit, caseCount, fileLimit } from "../shared/assets";
+import { acceptPart } from "./upload-parts";
 import { evidenceKey } from "../shared/evidence-key.mjs";
 export { validate } from "./file-types";
 export { scan, enabled, prepareScanner } from "./scanner";
@@ -155,11 +156,17 @@ export async function evidence(tx: Tx, c: Incident, b: any, m?: Member) {
   }
   check(uploadsEnabled, "Uploads unavailable. Continue with text.", 503);
   check(!c.test, "Upload evidence on a submitted report.", 409);
+  let payload = b.base64;
+  if (b.part !== undefined) {
+    const result = acceptPart(tenant, ref, b, m?.id);
+    if (typeof result !== "string") return result;
+    payload = result;
+  }
   const base64 = z
     .string()
     .max(Math.ceil(fileLimit / 3) * 4)
     .base64()
-    .parse(b.base64);
+    .parse(payload);
   const data = Buffer.from(base64, "base64"),
     mime = validate(data);
   const source = m ? "staff" : "reporter";

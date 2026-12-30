@@ -1,4 +1,6 @@
 export const fileLimit = 5 * 1024 * 1024;
+// Encoded characters, divisible by four. Even percent-escaped form fields fit under 1 MiB.
+export const uploadPartLength = 256 * 1024;
 export const caseLimit = 25 * 1024 * 1024;
 export const caseCount = 10;
 export const assetTypes = {

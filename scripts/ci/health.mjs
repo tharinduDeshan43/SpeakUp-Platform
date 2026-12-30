@@ -1,4 +1,5 @@
 // Probe only signed-out endpoints. Keep private URLs and response data out of CI logs.
+import { randomUUID } from "node:crypto";
 import { setTimeout as wait } from "node:timers/promises";
 const [domain, sha] = process.argv.slice(2);
 if (
@@ -8,7 +9,7 @@ if (
   throw Error("Invalid test target");
 const origin = "https://" + domain;
 const base = origin + "/speakup-test/";
-async function probe(path, code, post = true) {
+async function probe(path, code, post = true, payload = {}) {
   const res = await fetch(base + path, {
     redirect: "error",
     cache: "no-store",
@@ -17,7 +18,7 @@ async function probe(path, code, post = true) {
       ? {
           method: "POST",
           headers: { origin, "X-Speak": "1" },
-          body: new URLSearchParams({ payload: "{}" }),
+          body: new URLSearchParams({ payload: JSON.stringify(payload) }),
         }
       : {}),
   });
@@ -63,13 +64,22 @@ async function run() {
     bundle.includes("Fictional data only")
   )
     throw Error();
+  // Exercise the public form transport. No existing tenant, credentials or case.
+  const missing = await probe("report/api/mail", 404, true, {
+    slug: "qa-unregistered-" + randomUUID(),
+    form: "",
+    action: "upload",
+    base64: Buffer.alloc(52257, 255).toString("base64"),
+  });
+  if (missing.error !== "Reporting website unavailable.")
+    throw Error("Upload gateway check failed");
   await probe("website/api/plans", 404);
 }
 for (let i = 0; i < 4; i++) {
   try {
     await run();
     console.log(
-      "HTTPS checks passed for the expected release, four areas, staff access, forms and OTP.",
+      "HTTPS checks passed for the expected release, four areas, staff access, forms, attachment transport and OTP.",
     );
     break;
   } catch {

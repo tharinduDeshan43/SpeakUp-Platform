@@ -5,6 +5,7 @@ import { PNG } from "pngjs";
 import { db, scope, token, mac, seal } from "../api/base";
 import { service } from "../api/service";
 import { scanPending, validate } from "../api/evidence";
+import { uploadPartLength, fileLimit } from "../shared/assets";
 import { evidenceKey } from "../shared/evidence-key.mjs";
 
 const fixture = vi.hoisted(() => ({ online: false, result: "clean" }));
@@ -131,11 +132,45 @@ it("locks offline files, keeps staff evidence private, and unlocks only after a 
   fixture.result = "clean";
   await scanPending(tenant);
   expect((await download()).base64).toBe(pdf.toString("base64"));
+  // Exercise the hosted form protocol with a real 5 MiB container.
+  const clip = Buffer.concat([
+    mp4,
+    box("mdat", Buffer.alloc(fileLimit - mp4.length - 8, 255)),
+  ]).toString("base64");
+  const sendPart = (offset: number, id?: string) => ({
+    action: "upload",
+    part: { offset, id, total: clip.length },
+    base64: clip.slice(offset, offset + uploadPartLength),
+  });
+  const { uploadId, next } = await mailbox(sendPart(0));
+  expect(next).toBe(uploadPartLength);
+  expect((await mailbox()).files).toHaveLength(1);
+  await expect(staff("upload", sendPart(next, uploadId))).rejects.toMatchObject(
+    { status: 409 },
+  );
+  await expect(
+    mailbox({ ...sendPart(next, uploadId), secret: token() }),
+  ).rejects.toMatchObject({ status: 401 });
+  await expect(mailbox(sendPart(next * 2, uploadId))).rejects.toMatchObject({
+    status: 409,
+  });
+  let receipt;
+  for (let offset = next; offset < clip.length; offset += uploadPartLength) {
+    receipt = await mailbox(sendPart(offset, uploadId));
+  }
+  expect(receipt.scanState).toBe("clean");
+  expect((await staff("download", { id: receipt.id })).base64 === clip).toBe(
+    true,
+  );
+  await expect(mailbox(sendPart(next, uploadId))).rejects.toMatchObject({
+    status: 409,
+  });
+  expect((await upload(Buffer.from(clip, "base64"))).duplicate).toBe(true);
   fixture.online = false;
   const video = await staff("upload", { base64: mp4.toString("base64") });
   expect(video.scanState).toBe("pending");
-  expect((await mailbox()).files).toHaveLength(1);
-  expect((await staff("detail")).files).toHaveLength(2);
+  expect((await mailbox()).files).toHaveLength(2);
+  expect((await staff("detail")).files).toHaveLength(3);
   fixture.online = true;
   fixture.result = "reject";
   await scanPending(tenant);
@@ -174,8 +209,8 @@ it("locks offline files, keeps staff evidence private, and unlocks only after a 
   expect((await staff("download", { id: legacy })).base64).toBe(
     bytes.toString("base64"),
   );
-  expect((await mailbox()).files).toHaveLength(1);
-  for (let i = 2; i <= 8; i++) await upload(png(i));
+  expect((await mailbox()).files).toHaveLength(2);
+  for (let i = 2; i <= 7; i++) await upload(png(i));
   await expect(upload(png(9))).rejects.toMatchObject({ status: 409 });
   expect(await upload(pdf)).toMatchObject({ duplicate: true, id: first.id });
   // An altered encrypted object must never be returned.

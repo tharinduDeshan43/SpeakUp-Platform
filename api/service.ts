@@ -33,6 +33,7 @@ import {
 import { handle, visible, mailbox, submit, recovery } from "./cases";
 import { campaigns, respond, ethics } from "./programs";
 import { enabled, uploadsEnabled } from "./evidence";
+import { continuesMailboxUpload } from "./upload-parts";
 import { localMail } from "./delivery";
 import { testInbox } from "./resend-test";
 import { checkoutClient } from "./stripe";
@@ -87,7 +88,7 @@ export async function service(
     const dir = await db.directory.findUnique({ where: { slug: site } });
     check(dir, "Reporting website unavailable.", 404);
     const tenant = dir.id;
-    if (op === "mail")
+    if (op === "mail" && !continuesMailboxUpload(tenant, b))
       await limit("mail:" + tenant + String(b.ref).toUpperCase().trim(), 45);
     return scope(tenant, async (tx) => {
       await serialize(tx, tenant);
