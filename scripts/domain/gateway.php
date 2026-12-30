@@ -104,7 +104,7 @@ if ($staff) {
     if (session_status() === PHP_SESSION_ACTIVE) {
         if (time()-($_SESSION['active']??0) >= 1800 || time()-($_SESSION['opened']??0) >= 28800)
             $_SESSION=[];
-        $_SESSION['active']=time();
+        if ($op!=='chat') $_SESSION['active']=time();
     }
     $open=in_array($op,['challenge','login','health','plans'],true) ||
         ($surface==='staff' && in_array($op,['register','email-mode'],true));

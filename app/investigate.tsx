@@ -25,6 +25,8 @@ import {
   useJob,
 } from "./ui";
 import { FileList, Upload } from "./attachments";
+import { LiveChat } from "./chat";
+import { chatKinds } from "../shared/chat";
 import { Stats } from "./market";
 import { tracked } from "../shared/actions";
 function actionFor(c: any, senior: boolean, task?: { kind: string }) {
@@ -117,7 +119,7 @@ export function Cases({ me, reload }: any) {
     window.scrollTo(0, 0);
     await reload();
   };
-  if (ref) return <CaseView me={me} refId={ref} back={back} />;
+  if (ref) return <CaseView key={ref} me={me} refId={ref} back={back} />;
   return (
     <>
       {me.accessEnds && (
@@ -484,6 +486,21 @@ function CaseView({ me, refId, back }: any) {
           {c.third && " · Third-party report"}
           {c.meeting && " · Confidential meeting requested"}
         </small>
+        {!c.test && (
+          <button
+            className="outline chat-shortcut"
+            type="button"
+            onClick={() => {
+              compose("reporter");
+              document
+                .getElementById("reporter-chat")
+                ?.scrollIntoView({ block: "start" });
+            }}
+          >
+            <MessageCircle size={16} />
+            Live chat
+          </button>
+        )}
       </div>
       <div className="card next-step">
         <div className="flow spread">
@@ -769,6 +786,9 @@ function CaseView({ me, refId, back }: any) {
       </div>
       <div className="card">
         <h2>Case activity</h2>
+        {!c.test && (
+          <LiveChat snapshot={c} onLost={() => void back().catch(() => {})} />
+        )}
         <div className="segments" role="group" aria-label="Audience">
           <button
             type="button"
@@ -861,35 +881,37 @@ function CaseView({ me, refId, back }: any) {
           />
           <Submit busy={j.busy}>{reply ? "Send message" : "Save entry"}</Submit>
         </form>
-        {c.entries.map((e: any) => (
-          <section
-            key={e.id}
-            className="note"
-            id={"activity-" + e.id}
-            tabIndex={-1}
-          >
-            <strong>{e.kind}</strong> · {date(e.created)}{" "}
-            {e.due &&
-              " · Due " +
-                e.due.slice(0, 10) +
-                " UTC · " +
-                (c.people.find((u: any) => u.id === e.userId)?.name ||
-                  "Previous handler")}
-            <div className="notice">{e.text}</div>
-            {tracked.includes(e.kind) &&
-              (e.done
-                ? "Completed"
-                : (c.senior || me.id === e.userId) && (
-                    <button
-                      onClick={() =>
-                        j.run(() => change("Complete", { id: e.id }))
-                      }
-                    >
-                      Complete
-                    </button>
-                  ))}
-          </section>
-        ))}
+        {c.entries
+          .filter((e: any) => c.test || !chatKinds.includes(e.kind))
+          .map((e: any) => (
+            <section
+              key={e.id}
+              className="note"
+              id={"activity-" + e.id}
+              tabIndex={-1}
+            >
+              <strong>{e.kind}</strong> · {date(e.created)}{" "}
+              {e.due &&
+                " · Due " +
+                  e.due.slice(0, 10) +
+                  " UTC · " +
+                  (c.people.find((u: any) => u.id === e.userId)?.name ||
+                    "Previous handler")}
+              <div className="notice">{e.text}</div>
+              {tracked.includes(e.kind) &&
+                (e.done
+                  ? "Completed"
+                  : (c.senior || me.id === e.userId) && (
+                      <button
+                        onClick={() =>
+                          j.run(() => change("Complete", { id: e.id }))
+                        }
+                      >
+                        Complete
+                      </button>
+                    ))}
+            </section>
+          ))}
         {!c.optedOut && (
           <form
             onSubmit={(e) => {

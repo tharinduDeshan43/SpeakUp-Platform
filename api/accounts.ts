@@ -269,6 +269,7 @@ export async function authorized<T>(
   cookie: string,
   platform: boolean,
   fn: (tx: Tx, m: Member, site: string) => Promise<T>,
+  renew = true,
 ) {
   const [tenant, secret] = cookie.split(".");
   check(tenant && secret, "Sign in to continue.", 401);
@@ -297,10 +298,11 @@ export async function authorized<T>(
       "Sign in to continue.",
       401,
     );
-    await tx.session.update({
-      where: { tenant_hash: { tenant, hash } },
-      data: { expires: new Date(Date.now() + 1800000) },
-    });
+    if (renew)
+      await tx.session.update({
+        where: { tenant_hash: { tenant, hash } },
+        data: { expires: new Date(Date.now() + 1800000) },
+      });
     return fn(tx, m, dir.slug);
   });
 }

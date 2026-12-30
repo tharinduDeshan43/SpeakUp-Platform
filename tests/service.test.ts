@@ -170,6 +170,51 @@ it("registers, publishes, routes, investigates, closes, reopens, exports and rev
   });
   expect(JSON.stringify(box)).not.toContain("NEVER PUBLIC");
   expect(box.messages.map((a: any) => a.text)).toContain("A question?");
+  const cursor = { count: box.messages.length, last: box.messages.at(-1).id };
+  const poll = { ref, secret, tag: box.chatTag, cursor };
+  const assignedChat = {
+    ref,
+    tag: (await handle("detail", {}, inv)).chatTag,
+    cursor,
+  };
+  const intakeChat = { ref, tag: (await handle("detail")).chatTag, cursor };
+  expect(typeof poll.tag).toBe("string");
+  await expect(post("chat", { ...poll, secret: token() })).rejects.toThrow();
+  await expect(post("chat", { ...poll, form: "wrong-form" })).rejects.toThrow();
+  await expect(
+    post("chat", { ...poll, ref: "SU-000000000000" }),
+  ).rejects.toThrow();
+  for (const denied of [owner, board, survey])
+    await expect(denied("chat", assignedChat)).rejects.toThrow();
+  await handle("Record", { kind: "Internal note", text: "NEVER IN CHAT" });
+  expect(
+    (
+      await post("chat", {
+        ...poll,
+        action: "Retaliation",
+        text: "ignore write",
+      })
+    ).messages,
+  ).toEqual([]);
+  await handle("Record", { kind: "Message", text: "Confirmed?" }, inv);
+  const delta = await post("chat", poll);
+  expect(delta.messages).toHaveLength(1);
+  expect(delta.messages[0].text).toBe("Confirmed?");
+  expect(Object.keys(delta.messages[0]).sort()).toEqual([
+    "created",
+    "id",
+    "kind",
+    "text",
+  ]);
+  expect((await inv("chat", assignedChat)).messages).toEqual(delta.messages);
+  expect((await intake("chat", intakeChat)).messages).toEqual(delta.messages);
+  const reset = await post("chat", {
+    ...poll,
+    cursor: { count: 100, last: "stale" },
+  });
+  expect(reset.reset).toBe(true);
+  expect(JSON.stringify(reset)).not.toContain("NEVER");
+  expect(reset.messages).toHaveLength(cursor.count + 1);
   await transition("Decision Review", inv);
   await transition("Resolved");
   await transition("Closed");
@@ -193,6 +238,16 @@ it("registers, publishes, routes, investigates, closes, reopens, exports and rev
     "Check-in",
   );
   await handle("Escalate");
+  await expect(intake("chat", intakeChat)).rejects.toThrow();
+  await expect(inv("chat", assignedChat)).rejects.toThrow();
+  const independentChat = {
+    ref,
+    tag: (await handle("detail", {}, board)).chatTag,
+    cursor,
+  };
+  expect(
+    (await board("chat", independentChat)).messages.length,
+  ).toBeGreaterThan(0);
   expect((await handle("detail", {}, board)).stage).toBe("Under Investigation");
   await post("mail", {
     ref,

@@ -18,7 +18,7 @@ export const surfaceRoot = previewRoot
     window.location.pathname.slice(previewRoot.length + 1).split("/")[0]
   : "";
 export const here = (path: string) => surfaceRoot + path;
-export async function api(op: string, b: any = {}) {
+export async function api(op: string, b: any = {}, signal?: AbortSignal) {
   const upload = (op === "case" || op === "mail") && b.action === "upload";
   if (previewRoot && upload && b.base64.length > uploadPartLength) {
     const { base64, ...metadata } = b;
@@ -35,10 +35,16 @@ export async function api(op: string, b: any = {}) {
       id = result.uploadId;
     }
   }
-  return request(op, b, upload);
+  return request(op, b, upload, signal);
 }
-async function request(op: string, b: any, upload: boolean) {
+async function request(
+  op: string,
+  b: any,
+  upload: boolean,
+  signal?: AbortSignal,
+) {
   const r = await fetch(here("/api/" + op), {
+    signal,
     method: "POST",
     headers: previewRoot
       ? { "X-Speak": "1" }
@@ -50,7 +56,13 @@ async function request(op: string, b: any, upload: boolean) {
     referrerPolicy: "no-referrer",
   });
   const d = await r.json().catch(() => null);
-  if (r.status === 401 && op !== "me" && op !== "login" && op !== "mail")
+  if (
+    r.status === 401 &&
+    op !== "me" &&
+    op !== "login" &&
+    op !== "mail" &&
+    op !== "chat"
+  )
     window.location.replace(here("/"));
   if (upload && r.ok) {
     const next = b.part && b.part.offset + b.base64.length;
@@ -94,7 +106,7 @@ async function request(op: string, b: any, upload: boolean) {
     d.url = window.location.origin + previewRoot + "/report" + target.pathname;
     d.image = await QR.toDataURL(d.url, { width: 420, margin: 4 });
   }
-  window.dispatchEvent(new Event("speak-session"));
+  if (op !== "chat") window.dispatchEvent(new Event("speak-session"));
   return d;
 }
 export function useJob() {

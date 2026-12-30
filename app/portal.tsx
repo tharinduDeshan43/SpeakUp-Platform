@@ -1,5 +1,6 @@
 "use client";
 import { FileList, FilePicker, Upload, sendFiles } from "./attachments";
+import { LiveChat } from "./chat";
 import { Questionnaire } from "./questionnaire";
 import { AccessLayout } from "./art";
 import { useEffect, useState } from "react";
@@ -23,7 +24,6 @@ import {
   Submit,
   useData,
   useJob,
-  date,
 } from "./ui";
 const translations: Record<string, string> = {
   en: "English|Submit a report|Follow up on a report|Request a confidential meeting|Category|Reporting mode|What happened?|Review|Send report|Reference|Access key|Open mailbox|Back|Anonymous|Confidential|Identified",
@@ -484,37 +484,44 @@ function Site({ slug, form = "" }: { slug: string; form?: string }) {
               {box.category} · {box.stage}
             </strong>
             <p className="notice">{box.description}</p>
-            {box.messages.map((x: any, i: number) => (
-              <div key={i} className="note">
-                <small>
-                  {date(x.created)} · {x.kind}
-                </small>
-                <div className="notice">{x.text}</div>
-              </div>
-            ))}
-            <form
-              onSubmit={(e) => {
-                const d = fd(e),
-                  f = e.currentTarget;
-                j.run(async () => {
-                  setBox(await mail(d));
-                  f.reset();
-                }, "Message sent.");
-              }}
+            <LiveChat
+              snapshot={box}
+              mailbox={{ slug, form, secret: credentials.secret }}
+              onLost={close}
             >
-              <Field
-                label="Message type"
-                name="action"
-                options={[
-                  "Reply",
-                  "Meeting request",
-                  "Additional concern",
-                  "Retaliation",
-                ]}
-              />
-              <Field name="text" label="Your message" area maxLength={10000} />
-              <Submit busy={j.busy}>Send message</Submit>
-            </form>
+              <form
+                className="chat-compose"
+                onSubmit={(e) => {
+                  const d = fd(e),
+                    f = e.currentTarget;
+                  j.run(async () => {
+                    setBox(await mail(d));
+                    f.reset();
+                  }, "Message sent.");
+                }}
+              >
+                <Field
+                  label="Message type"
+                  name="action"
+                  options={[
+                    "Reply",
+                    "Meeting request",
+                    "Additional concern",
+                    "Retaliation",
+                  ]}
+                />
+                <Field
+                  name="text"
+                  label="Your message"
+                  area
+                  rows={2}
+                  disabled={j.busy}
+                  placeholder="Write to the case team…"
+                  maxLength={10000}
+                />
+                <Submit busy={j.busy}>Send message</Submit>
+              </form>
+            </LiveChat>
             {(data.enabled || box.files?.length > 0) && (
               <section className="asset-pick">
                 <h2>Your files</h2>

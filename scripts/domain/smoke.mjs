@@ -18,6 +18,7 @@ const browser = await chromium.launch({
 try {
   const page = await browser.newPage({ viewport: { width: 390, height: 844 } });
   const errors = [];
+  let chatRequests = 0;
   let uploaded = 0,
     attempts = 0;
   page.setDefaultTimeout(6000);
@@ -87,6 +88,32 @@ try {
           },
         });
       }
+      if (op === "chat") {
+        if (
+          path !== "report/api/chat" ||
+          body.tag !== "synthetic-tag" ||
+          body.ref !== "SU-0123456789AB" ||
+          body.secret !== "a".repeat(32)
+        )
+          errors.push("Wrong conversation");
+        if (++chatRequests === 1)
+          return r.fulfill({ status: 503, json: { error: "Offline" } });
+        return r.fulfill({
+          json: {
+            reset: false,
+            messages: body.cursor.count
+              ? []
+              : [
+                  {
+                    id: "first",
+                    kind: "Message",
+                    text: "Synthetic live question",
+                    created: new Date().toISOString(),
+                  },
+                ],
+          },
+        });
+      }
       if (op === "mail")
         return r.fulfill({
           json: {
@@ -94,6 +121,7 @@ try {
             category: "Theft",
             stage: "Received",
             messages: [],
+            chatTag: "synthetic-tag",
             description: "Test only",
           },
         });
@@ -192,6 +220,18 @@ try {
   await page.getByLabel("Reference").fill("SU-0123456789AB");
   await page.getByLabel("Access key").fill("a".repeat(32));
   await page.getByRole("button", { name: "Open mailbox" }).click();
+  await page.getByLabel("Your message").fill("Draft after reconnect");
+  await page.getByRole("button", { name: "Retry connection" }).click();
+  await page.getByText("Synthetic live question").waitFor();
+  assert.equal(
+    await page.getByLabel("Your message").inputValue(),
+    "Draft after reconnect",
+  );
+  assert.ok(
+    await page.evaluate(
+      () => document.documentElement.scrollWidth <= innerWidth,
+    ),
+  );
   await page.locator('input[type="file"]').setInputFiles({
     name: "sample.jpg",
     mimeType: "image/jpeg",

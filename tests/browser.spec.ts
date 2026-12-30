@@ -184,6 +184,49 @@ test("mobile reporter, Arabic direction, keyboard input, intake and private repl
   await page.getByLabel("Your message").fill("Synthetic reply");
   await button(page, "Send message").click();
   await expect(page.getByText("Synthetic reply")).toBeVisible();
+  const reporterLog = page.getByRole("log", { name: "Conversation" });
+  const staffLog = handler.getByRole("log", { name: "Conversation" });
+  await expect(staffLog.getByText("Synthetic reply")).toHaveCount(1);
+  await expect(
+    handler.getByText("Live updates", { exact: true }),
+  ).toBeVisible();
+  await expect(page.getByText("Live updates", { exact: true })).toBeVisible();
+  await page.getByLabel("Your message").fill("Keep my unsent reply");
+  await handler
+    .getByLabel("Visible to reporter")
+    .fill("Live case team follow-up");
+  await button(handler, "Send message").click();
+  await expect(reporterLog.getByText("Live case team follow-up")).toHaveCount(
+    1,
+  );
+  await expect(page.getByLabel("Your message")).toHaveValue(
+    "Keep my unsent reply",
+  );
+  await button(handler, "Internal entry").click();
+  await expect(handler.getByLabel("Internal only")).toHaveValue(
+    "Private unsent note",
+  );
+  await button(handler, "Save entry").click();
+  await expect(handler.getByText("Private unsent note")).toBeVisible();
+  await handler.getByLabel("Internal only").fill("Internal draft only");
+  await button(page, "Send message").click();
+  await expect(staffLog.getByText("Keep my unsent reply")).toHaveCount(1);
+  await expect(handler.getByLabel("Internal only")).toHaveValue(
+    "Internal draft only",
+  );
+  await expect(reporterLog).not.toContainText("Private unsent note");
+  await expect(staffLog).not.toContainText("Private unsent note");
+  expect(
+    await page.evaluate(
+      () => document.documentElement.scrollWidth <= innerWidth,
+    ),
+  ).toBeTruthy();
+  await page
+    .locator(".case-chat")
+    .screenshot({ path: ".local/chat-reporter.png" });
+  await handler
+    .locator(".case-chat")
+    .screenshot({ path: ".local/chat-team.png" });
   await handler.close();
 });
 test("separate attachment failures, mailbox retry and authorized case files at phone widths", async ({

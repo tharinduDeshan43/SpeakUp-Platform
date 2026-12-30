@@ -34,6 +34,7 @@ import { handle, visible, mailbox, submit, recovery } from "./cases";
 import { campaigns, respond, ethics } from "./programs";
 import { enabled, uploadsEnabled } from "./evidence";
 import { continuesMailboxUpload } from "./upload-parts";
+import { chatTag, verifiedPoll } from "./chat";
 import { localMail } from "./delivery";
 import { testInbox } from "./resend-test";
 import { checkoutClient } from "./stripe";
@@ -65,6 +66,8 @@ export async function service(
         }
       : { healthy: true };
   }
+  if (op === "chat")
+    check(verifiedPoll(surface, b, session), "Reopen this conversation.", 403);
   if (surface === "market") {
     if (op === "plans") return prices();
     if (op === "contact") {
@@ -105,7 +108,13 @@ export async function service(
           scannerReady: enabled,
         };
       if (op === "report") return submit(tx, tenant, b);
-      if (op === "mail") return mailbox(tx, tenant, b);
+      if (op === "chat") return mailbox(tx, tenant, b, true);
+      if (op === "mail") {
+        const result = await mailbox(tx, tenant, b);
+        return "messages" in result
+          ? { ...result, chatTag: chatTag(surface, b, session) }
+          : result;
+      }
       if (op === "response") return respond(tx, tenant, b);
       check(false, "Unknown route.", 404);
     });
@@ -127,6 +136,8 @@ export async function service(
     const operator = await authorized(session, true, async (_tx, m) => m.id);
     return confirmTransfer(operator, b);
   }
+  if (op === "chat")
+    return authorized(session, false, (tx, m) => handle(tx, m, b, true), false);
   return authorized(session, platform, async (tx, m, site) => {
     const { tenant, role } = m;
     if (op === "logout") {
@@ -155,7 +166,10 @@ export async function service(
       }
       if (op === "resolve") {
         const id = str().parse(b.id);
-        await tx.inquiry.update({ where: { id }, data: { state: "Resolved" } });
+        await tx.inquiry.update({
+          where: { id },
+          data: { state: "Resolved" },
+        });
         await audit(tx, tenant, m.id, "Resolved inquiry " + id);
         return { saved: true };
       }
@@ -297,7 +311,11 @@ export async function service(
         const cases = await visible(tx, m),
           tests = await visible(tx, m, true);
         const notices = await tx.notice.findMany({
-          where: { tenant, userId: m.id, ref: { in: cases.map((c) => c.ref) } },
+          where: {
+            tenant,
+            userId: m.id,
+            ref: { in: cases.map((c) => c.ref) },
+          },
           select: { kind: true, ref: true, created: true },
           orderBy: { created: "desc" },
           take: 40,
@@ -325,7 +343,12 @@ export async function service(
       return me;
     }
     if (op === "recovery") return recovery(tx, m, str(64).parse(b.ticket));
-    if (op === "case") return handle(tx, m, b);
+    if (op === "case") {
+      const result = await handle(tx, m, b);
+      return b.action === "detail"
+        ? { ...result, chatTag: chatTag(surface, b, session) }
+        : result;
+    }
     if (op === "register-export") {
       check(["Intake", "Independent"].includes(role));
       const rows = await visible(tx, m);
@@ -351,7 +374,10 @@ export async function service(
         });
         url += "/feedback/" + c.id;
       }
-      return { url, image: await QR.toDataURL(url, { width: 420, margin: 4 }) };
+      return {
+        url,
+        image: await QR.toDataURL(url, { width: 420, margin: 4 }),
+      };
     }
     if (op === "campaigns") {
       check(w.published, "Publish the reporting website first.", 409);

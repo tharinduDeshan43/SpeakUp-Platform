@@ -60,6 +60,8 @@ async function run() {
     !bundle.includes("New form") ||
     !bundle.includes("Choose evidence files") ||
     !bundle.includes("Awaiting scan") ||
+    !bundle.includes("Live chat") ||
+    !bundle.includes("Retry connection") ||
     !bundle.includes("Check your email") ||
     bundle.includes("Fictional data only")
   )
@@ -74,6 +76,8 @@ async function run() {
   if (missing.error !== "Reporting website unavailable.")
     throw Error("Upload gateway check failed");
   await probe("website/api/plans", 404);
+  await probe("company/api/chat", 401);
+  await probe("report/api/chat", 403);
 }
 for (let i = 0; i < 4; i++) {
   try {

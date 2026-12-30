@@ -6,6 +6,7 @@ import "./style.css";
 import "./system.css";
 import "./survey.css";
 import "./workspace.css";
+import "./chat.css";
 export default async function Layout({
   children,
 }: {

@@ -21,6 +21,7 @@ import {
 import { pushNotices } from "./outbox";
 import { reminders } from "./cases";
 import { service } from "./service";
+import { verifiedPoll } from "./chat";
 import { subscriptionsEnabled } from "../shared/features";
 import { stripeSandbox } from "./stripe";
 import { verifiedPayment } from "./billing";
@@ -64,15 +65,18 @@ class Api {
         throw new Problem("Request refused.", 403);
       if (!req.body || typeof req.body !== "object" || Array.isArray(req.body))
         throw new Problem("Invalid request.");
+      const key = "speak_" + surface;
+      const poll =
+        op === "chat" &&
+        verifiedPoll(surface, req.body, req.cookies[key] || "");
       // Rotating, one-way bucket only. No source address is persisted.
       await limit(
         "request:" +
           Math.floor(Date.now() / 600000) +
-          req.socket.remoteAddress +
+          (poll ? req.body.tag : req.socket.remoteAddress) +
           op,
         op === "login" || op === "challenge" ? 90 : 600,
       );
-      const key = "speak_" + surface;
       const result = await service(
         surface,
         op,

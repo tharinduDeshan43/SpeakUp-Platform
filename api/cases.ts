@@ -18,6 +18,7 @@ import {
 import { formKey, formState, updateForm } from "./forms";
 import { evidence } from "./evidence";
 import { tracked } from "../shared/actions";
+import { conversation } from "./chat";
 const secret = z.string().regex(/^[A-Za-z0-9_-]{32}$/);
 const refSchema = z
   .string()
@@ -462,7 +463,7 @@ const add = async (
       due,
     },
   });
-export async function mailbox(tx: Tx, tenant: string, b: any) {
+export async function mailbox(tx: Tx, tenant: string, b: any, polling = false) {
   const denied = "Unable to open mailbox. Check your reference and access key.";
   const ref = refSchema.safeParse(b.ref).data,
     key = secret.safeParse(b.secret).data;
@@ -477,6 +478,7 @@ export async function mailbox(tx: Tx, tenant: string, b: any) {
     denied,
     401,
   );
+  if (polling) return conversation(tx, tenant, ref, b.cursor);
   const { action } = b;
   if (action === "upload") return evidence(tx, c, b);
   if (action === "optout") {
@@ -522,25 +524,7 @@ export async function mailbox(tx: Tx, tenant: string, b: any) {
     await audit(tx, tenant, "reporter", kind, ref);
   }
   const fresh = await tx.incident.findUniqueOrThrow({ where });
-  const messages = await tx.entry.findMany({
-    where: {
-      tenant,
-      ref,
-      kind: {
-        in: [
-          "Reply",
-          "Retaliation",
-          "Meeting request",
-          "Additional concern",
-          "Message",
-          "Acknowledgement",
-          "Feedback",
-          "Check-in",
-        ],
-      },
-    },
-    orderBy: { created: "asc" },
-  });
+  const { messages } = await conversation(tx, tenant, ref);
   return {
     ref,
     category: c.category,
@@ -559,11 +543,7 @@ export async function mailbox(tx: Tx, tenant: string, b: any) {
       },
       orderBy: { created: "desc" },
     }),
-    messages: messages.map((x) => ({
-      kind: x.kind,
-      text: read(tenant + ref, x.text),
-      created: x.created,
-    })),
+    messages,
   };
 }
 export async function visible(tx: Tx, m: Member, test = false) {
@@ -610,7 +590,7 @@ export const steps: Record<string, string[]> = {
   Closed: ["Reopened"],
   Reopened: ["Initial Review"],
 };
-export async function handle(tx: Tx, m: Member, b: any) {
+export async function handle(tx: Tx, m: Member, b: any, polling = false) {
   check(handler(m));
   const tenant = m.tenant,
     ref = refSchema.parse(b.ref),
@@ -623,6 +603,7 @@ export async function handle(tx: Tx, m: Member, b: any) {
     c = await tx.incident.findUniqueOrThrow({ where });
   const data = { tenant, ref };
   check(!c.quarantined, "Case unavailable.", 404);
+  if (polling) return conversation(tx, tenant, ref, b.cursor);
   const granted = (
     await tx.access.findMany({ where: { ...data, excluded: false } })
   ).map((g) => g.userId);
@@ -664,7 +645,7 @@ export async function handle(tx: Tx, m: Member, b: any) {
     await audit(tx, tenant, m.id, action, ref);
     const entries = await tx.entry.findMany({
       where: data,
-      orderBy: { created: "asc" },
+      orderBy: [{ created: "asc" }, { id: "asc" }],
     });
     const { digest, content, ...fields } = c;
     const files = await tx.evidence.findMany({
