@@ -18,6 +18,7 @@ import {
 import { languages } from "./portal";
 import { AccessLayout } from "./art";
 import { Overview, tabHelp } from "./dashboard";
+import { CEOOverview } from "./ceo";
 import { Cases } from "./investigate";
 import { Programs } from "./programs";
 import { publicationChecks } from "../shared/publication";
@@ -160,6 +161,7 @@ export function Staff({
   const owner = me.role === "Owner",
     handler = !!me.cases;
   const tabs: [string, any, boolean][] = [
+    ["CEO dashboard", ChartPie, me.role === "CEO"],
     ["Overview", LayoutDashboard, owner],
     ["Operations", Settings2, platform],
     ["Cases", Inbox, handler],
@@ -175,7 +177,7 @@ export function Staff({
     [
       "Ethics",
       BookOpen,
-      !["Partner", "External", "Platform"].includes(me.role),
+      !["CEO", "Partner", "External", "Platform"].includes(me.role),
     ],
     [
       "Subscription",
@@ -305,7 +307,11 @@ export function Staff({
             <div>
               <span className="access-badge">
                 <ShieldCheck size={16} />
-                {platform ? "Platform access" : "Company access"}
+                {platform
+                  ? "Platform access"
+                  : role === "CEO"
+                    ? "Read-only access"
+                    : "Company access"}
               </span>
               <button
                 className="outline"
@@ -345,6 +351,8 @@ export function Staff({
                 ? "Partner services are paused. Contact your company owner about your access."
                 : "There are no active tools for your role. Contact your company owner about access."}
             </p>
+          ) : tab === "CEO dashboard" ? (
+            <CEOOverview summary={me.summary} />
           ) : tab === "Overview" ? (
             <Overview
               me={me}

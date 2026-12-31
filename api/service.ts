@@ -19,6 +19,7 @@ import {
 import { subscriptionsEnabled } from "../shared/features";
 import { formKey, formState } from "./forms";
 import { readiness } from "./compliance";
+import { reportSummary } from "./report-summary";
 import { billing, confirmTransfer } from "./billing";
 import {
   register,
@@ -246,6 +247,21 @@ export async function service(
           ...r,
           ...JSON.parse(read("inquiry", r.detail)),
         })),
+      };
+    }
+    // Keep the CEO response independent of the case inbox and owner payloads.
+    if (role === "CEO") {
+      check(op === "me");
+      const company = await tx.workspace.findUniqueOrThrow({
+        where: { tenant },
+        select: { name: true },
+      });
+      return {
+        role,
+        name: m.name,
+        company: company.name,
+        site,
+        summary: await reportSummary(tx, tenant),
       };
     }
     const w = await tx.workspace.findUniqueOrThrow({ where: { tenant } });

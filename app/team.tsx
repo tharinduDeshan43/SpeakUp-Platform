@@ -58,11 +58,12 @@ const options = [
   {
     title: "Other roles",
     icon: Users,
-    description: "Add investigators, survey managers or other staff.",
+    description: "Add a CEO, investigator, survey manager or other staff.",
   },
 ] as const;
 
 const duties: Record<OtherRole, string> = {
+  CEO: "Views company report totals and status counts only. No access to individual reports or team settings.",
   Investigator: "Investigates assigned cases and submits findings for review.",
   External: "Works on assigned cases until the expiry date.",
   Survey: "Runs surveys and exit campaigns and sees eligible group results.",

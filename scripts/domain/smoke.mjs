@@ -19,6 +19,7 @@ try {
   const page = await browser.newPage({ viewport: { width: 390, height: 844 } });
   const errors = [];
   let chatRequests = 0;
+  let ceoPreview = false;
   let uploaded = 0,
     attempts = 0;
   page.setDefaultTimeout(6000);
@@ -75,6 +76,25 @@ try {
           errors.push("Incomplete file");
         return r.fulfill({ json: { id: "synthetic", scanState: "pending" } });
       }
+      if (ceoPreview && path === "company/api/me")
+        return r.fulfill({
+          json: {
+            name: "Test executive",
+            role: "CEO",
+            site: "demo",
+            company: "Example company",
+            summary: {
+              total: 20,
+              open: 5,
+              resolved: 15,
+              combined: false,
+              statuses: [
+                { stage: "Triage", count: 5, resolved: false },
+                { stage: "Closed", count: 15, resolved: true },
+              ],
+            },
+          },
+        });
       if (op === "me")
         return r.fulfill({ status: 401, json: { error: "Signed out" } });
       if (op === "email-mode") return r.fulfill({ json: { personal: true } });
@@ -293,9 +313,18 @@ try {
       () => document.documentElement.scrollWidth <= innerWidth,
     ),
   );
+  ceoPreview = true;
+  await page.goto(root + "/company");
+  await page.getByRole("heading", { name: "CEO dashboard" }).waitFor();
+  await page.getByText("75%", { exact: true }).waitFor();
+  assert.equal(await page.locator("#workspace-nav button").count(), 1);
+  assert.equal(
+    await page.locator("main a, main input, main textarea").count(),
+    0,
+  );
   assert.deepEqual(errors, []);
   console.log(
-    "Preview UI passed: direct entry, company and operations email prompts, reporting and marketing.",
+    "Preview UI passed: direct entry, company and operations email prompts, reporting, marketing and CEO dashboard.",
   );
 } finally {
   await browser.close();

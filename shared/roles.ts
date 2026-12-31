@@ -1,5 +1,6 @@
 export const recipientRoles = ["Intake", "Independent"] as const;
 export const otherRoles = [
+  "CEO",
   "Investigator",
   "External",
   "Survey",

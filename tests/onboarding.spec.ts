@@ -98,8 +98,9 @@ test("register, verify, resume a draft, test, publish and collect anonymous surv
       await roleCard("Other roles").check();
       await expect(additional).toHaveValue("");
       await expect(additional).toHaveJSProperty("required", true);
-      await expect(additional.getByRole("option")).toHaveCount(6);
+      await expect(additional.getByRole("option")).toHaveCount(7);
       for (const extra of [
+        "CEO",
         "Investigator",
         "External",
         "Survey",

@@ -1,0 +1,151 @@
+.ceo {
+  --open: #6043d9;
+  --done: #08816e;
+  font-variant-numeric: tabular-nums;
+}
+.ceo-totals,
+.ceo-charts {
+  display: grid;
+  gap: 18px;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+.ceo-totals .card {
+  gap: 6px;
+  padding: clamp(16px, 2vw, 24px);
+}
+.ceo-totals dt,
+.ceo-key,
+.ceo-key span,
+.ceo-privacy {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.ceo-totals dt {
+  font-weight: 700;
+}
+.ceo-totals dt span {
+  padding: 9px;
+  border-radius: 11px;
+  background: var(--wash);
+  color: var(--open);
+}
+.ceo-totals .card:first-child dt span {
+  color: #235bb5;
+  background: #e8f2ff;
+}
+.ceo-totals .card:last-child dt span {
+  color: var(--done);
+  background: #e0f7ef;
+}
+.ceo-totals dd:first-of-type {
+  font-weight: 800;
+  font-size: clamp(28px, 3vw, 38px);
+  line-height: 1.2;
+  letter-spacing: -0.035em;
+}
+.ceo-hidden {
+  font-size: 20px;
+  color: var(--muted);
+  letter-spacing: normal;
+}
+.ceo-totals small,
+.ceo p,
+.ceo-key {
+  font-size: 13px;
+  color: var(--muted);
+}
+.ceo-charts {
+  grid-template-columns: minmax(245px, 1fr) minmax(0, 1.7fr);
+}
+.ceo h2 {
+  font-size: 18px;
+}
+.ceo-ring {
+  width: min(186px, 100%);
+  aspect-ratio: 1;
+  display: grid;
+  place-items: center;
+  border-radius: 50%;
+  margin: auto;
+}
+.ceo-ring strong {
+  display: grid;
+  place-items: center;
+  background: white;
+  border-radius: 50%;
+  width: 78%;
+  aspect-ratio: 1;
+  font-weight: 800;
+  font-size: 30px;
+  letter-spacing: -0.04em;
+}
+.ceo-key {
+  gap: 18px;
+  flex-wrap: wrap;
+  justify-content: center;
+}
+.ceo-key span::before {
+  content: "";
+  width: 10px;
+  height: 10px;
+  background: var(--open);
+  border-radius: 50%;
+}
+.ceo-key span:last-child::before {
+  background: var(--done);
+}
+.ceo-key + p {
+  text-align: center;
+}
+.ceo-breakdown {
+  display: grid;
+  gap: 14px;
+}
+.ceo-breakdown > div {
+  display: grid;
+  align-items: baseline;
+  grid-template-columns: 1fr auto;
+  gap: 6px 14px;
+}
+.ceo-breakdown dd {
+  font-weight: 800;
+}
+.ceo-track {
+  grid-column: 1/-1;
+  background: #eff0f7;
+  height: 8px;
+  border-radius: 8px;
+}
+.ceo-track span {
+  display: block;
+  min-width: 2px;
+  height: 100%;
+  border-radius: inherit;
+}
+.ceo-privacy {
+  align-items: flex-start;
+}
+.ceo-privacy svg {
+  flex: none;
+  margin-top: 2px;
+}
+@media (max-width: 680px) {
+  .ceo-totals {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 10px;
+  }
+  .ceo-totals .card:first-child {
+    grid-column: 1/-1;
+  }
+  .ceo-totals dt {
+    gap: 6px;
+    flex-wrap: wrap;
+  }
+  .ceo-totals dt span {
+    padding: 5px;
+  }
+  .ceo-charts {
+    grid-template-columns: 1fr;
+  }
+}

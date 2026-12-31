@@ -10,6 +10,7 @@ import {
 } from "lucide-react";
 import { useState } from "react";
 export const tabHelp: Record<string, string> = {
+  "CEO dashboard": "All company forms · All time · Setup tests excluded",
   "Portal setup": "Select a form and continue from its last saved step.",
   Team: "Manage invitations, reporting routes and team access.",
   Readiness: "Check what’s ready for the selected form.",
