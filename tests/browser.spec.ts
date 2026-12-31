@@ -164,13 +164,27 @@ test("mobile reporter, Arabic direction, keyboard input, intake and private repl
   await button(handler, "Save entry").click();
   await expect(handler.getByText("Secret staff test note")).toBeVisible();
   await handler.getByLabel("Internal only").fill("Private unsent note");
-  await button(handler, "Reply to reporter").click();
+  await expect(button(handler, "Case details")).toHaveAttribute(
+    "aria-pressed",
+    "true",
+  );
+  await expect(handler.getByLabel("Visible to reporter")).toBeHidden();
+  await button(handler, "Live chat").click();
+  await expect(handler.getByLabel("Internal only")).toBeHidden();
+  await expect(button(handler, "Recuse")).toHaveCount(0);
+  await expect(
+    handler.getByRole("heading", { name: "Next step" }),
+  ).toBeHidden();
   await expect(handler.getByLabel("Visible to reporter")).toHaveValue("");
-  await button(handler, "Internal entry").click();
+  await handler.getByLabel("Visible to reporter").fill("Unsent chat draft");
+  await button(handler, "Case details").click();
   await expect(handler.getByLabel("Internal only")).toHaveValue(
     "Private unsent note",
   );
-  await button(handler, "Reply to reporter").click();
+  await button(handler, "Live chat").click();
+  await expect(handler.getByLabel("Visible to reporter")).toHaveValue(
+    "Unsent chat draft",
+  );
   await handler.getByLabel("Visible to reporter").fill("Can you tell us more?");
   await button(handler, "Send message").click();
   await expect(handler.getByText("Can you tell us more?")).toBeVisible();
@@ -179,6 +193,16 @@ test("mobile reporter, Arabic direction, keyboard input, intake and private repl
   await page.getByLabel("Reference").fill(ref);
   await page.getByLabel("Access key").fill(key);
   await button(page, "Open mailbox").click();
+  await expect(button(page, "My report")).toHaveAttribute(
+    "aria-pressed",
+    "true",
+  );
+  await expect(page.getByLabel("Your message")).toBeHidden();
+  await button(page, "Live chat").click();
+  await expect(page.getByRole("heading", { name: "Your files" })).toBeHidden();
+  await expect(
+    page.getByText("A synthetic issue for a QA smoke test"),
+  ).toBeHidden();
   await expect(page.getByText("Can you tell us more?")).toBeVisible();
   await expect(page.getByText("Secret staff test note")).toHaveCount(0);
   await page.getByLabel("Your message").fill("Synthetic reply");
@@ -192,17 +216,28 @@ test("mobile reporter, Arabic direction, keyboard input, intake and private repl
   ).toBeVisible();
   await expect(page.getByText("Live updates", { exact: true })).toBeVisible();
   await page.getByLabel("Your message").fill("Keep my unsent reply");
+  await button(page, "My report").click();
+  await expect(page.getByText("Message sent.", { exact: true })).toBeHidden();
+  await expect(page.getByRole("heading", { name: "Your files" })).toBeVisible();
+  await expect(page.getByLabel("Your message")).toBeHidden();
   await handler
     .getByLabel("Visible to reporter")
     .fill("Live case team follow-up");
   await button(handler, "Send message").click();
+  await expect(button(page, "Live chat")).toContainText("1 new");
+  await page.screenshot({
+    path: ".local/reporter-overview.png",
+    fullPage: true,
+  });
+  await button(page, "Live chat").click();
+  await expect(button(page, "Live chat")).not.toContainText("1 new");
   await expect(reporterLog.getByText("Live case team follow-up")).toHaveCount(
     1,
   );
   await expect(page.getByLabel("Your message")).toHaveValue(
     "Keep my unsent reply",
   );
-  await button(handler, "Internal entry").click();
+  await button(handler, "Case details").click();
   await expect(handler.getByLabel("Internal only")).toHaveValue(
     "Private unsent note",
   );
@@ -210,10 +245,14 @@ test("mobile reporter, Arabic direction, keyboard input, intake and private repl
   await expect(handler.getByText("Private unsent note")).toBeVisible();
   await handler.getByLabel("Internal only").fill("Internal draft only");
   await button(page, "Send message").click();
-  await expect(staffLog.getByText("Keep my unsent reply")).toHaveCount(1);
+  await expect(button(handler, "Live chat")).toContainText("1 new");
   await expect(handler.getByLabel("Internal only")).toHaveValue(
     "Internal draft only",
   );
+  await button(handler, "Live chat").click();
+  await expect(staffLog.getByText("Keep my unsent reply")).toHaveCount(1);
+  await expect(handler.getByLabel("Visible to reporter")).toHaveValue("");
+  await expect(button(handler, "Live chat")).not.toContainText("1 new");
   await expect(reporterLog).not.toContainText("Private unsent note");
   await expect(staffLog).not.toContainText("Private unsent note");
   expect(
@@ -221,12 +260,24 @@ test("mobile reporter, Arabic direction, keyboard input, intake and private repl
       () => document.documentElement.scrollWidth <= innerWidth,
     ),
   ).toBeTruthy();
-  await page
-    .locator(".case-chat")
-    .screenshot({ path: ".local/chat-reporter.png" });
-  await handler
-    .locator(".case-chat")
-    .screenshot({ path: ".local/chat-team.png" });
+  for (const p of [page, handler]) {
+    await expect(p.locator("body")).toHaveCSS("font-family", /Nunito/);
+    await expect(
+      p.getByRole("button", { name: "Live chat", exact: true }),
+    ).toHaveCSS("font-family", /Nunito/);
+    await expect(p.locator(".chat-compose textarea")).toHaveCSS(
+      "font-family",
+      /Nunito/,
+    );
+  }
+  await page.screenshot({ path: ".local/chat-reporter.png", fullPage: true });
+  await handler.screenshot({ path: ".local/chat-team.png", fullPage: true });
+  await handler.setViewportSize({ width: 320, height: 800 });
+  expect(
+    await handler.evaluate(
+      () => document.documentElement.scrollWidth <= innerWidth,
+    ),
+  ).toBeTruthy();
   await handler.close();
 });
 test("separate attachment failures, mailbox retry and authorized case files at phone widths", async ({
@@ -287,6 +338,10 @@ test("separate attachment failures, mailbox retry and authorized case files at p
   };
   await sheet.close();
   await picker.setInputFiles([pdf]);
+  await button(page, "Live chat").click();
+  await expect(page.getByText(pdf.name)).toBeHidden();
+  await button(page, "My report").click();
+  await expect(page.getByText(pdf.name)).toBeVisible();
   await button(page, "Upload evidence").click();
   await expect(page.locator(".asset-list")).toContainText("2 files");
   await expect(page.getByText(file.name)).toHaveCount(0);

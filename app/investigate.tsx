@@ -7,7 +7,6 @@ import {
   ChevronRight,
   ArrowRight,
   Clock3,
-  MessageCircle,
   LockKeyhole,
   Search,
 } from "lucide-react";
@@ -407,11 +406,10 @@ export function Cases({ me, reload }: any) {
 function CaseView({ me, refId, back }: any) {
   const d = useData("case", { action: "detail", ref: refId }),
     j = useJob(),
+    chatSend = useJob(),
     [kind, choose] = useState("Internal note"),
-    [audience, compose] = useState<"team" | "reporter">("team"),
-    [drafts, writeDraft] = useState({ team: "", reporter: "" }),
+    [chatOpen, showChat] = useState(false),
     [identity, reveal] = useState("");
-  const reply = audience === "reporter";
   const c = d.data;
   const send = (action: string, b: any = {}) =>
     api("case", { ...b, ref: refId, action });
@@ -452,21 +450,23 @@ function CaseView({ me, refId, back }: any) {
         <button className="plain link" onClick={back}>
           ← All cases
         </button>
-        <button
-          disabled={j.busy}
-          className="plain danger"
-          onClick={() =>
-            confirm(
-              "Recuse this case? This may permanently restrict access.",
-            ) && j.run(() => change("Recuse"))
-          }
-        >
-          Recuse
-        </button>
+        {!chatOpen && (
+          <button
+            disabled={j.busy}
+            className="plain danger"
+            onClick={() =>
+              confirm(
+                "Recuse this case? This may permanently restrict access.",
+              ) && j.run(() => change("Recuse"))
+            }
+          >
+            Recuse
+          </button>
+        )}
       </div>
       <div className="toolbar">
         {d.state}
-        {j.feedback}
+        {!chatOpen && j.feedback}
       </div>
       <div className="card case-header">
         <div className="flow">
@@ -486,485 +486,472 @@ function CaseView({ me, refId, back }: any) {
           {c.third && " · Third-party report"}
           {c.meeting && " · Confidential meeting requested"}
         </small>
-        {!c.test && (
-          <button
-            className="outline chat-shortcut"
-            type="button"
-            onClick={() => {
-              compose("reporter");
-              document
-                .getElementById("reporter-chat")
-                ?.scrollIntoView({ block: "start" });
+      </div>
+      {!c.test && (
+        <LiveChat
+          active={chatOpen}
+          select={showChat}
+          snapshot={c}
+          onLost={() => void back().catch(() => {})}
+        >
+          <form
+            className="chat-compose"
+            onSubmit={(e) => {
+              const { text } = fd(e),
+                form = e.currentTarget;
+              chatSend.run(async () => {
+                await change("Record", { kind: "Message", text });
+                form.reset();
+              });
             }}
           >
-            <MessageCircle size={16} />
-            Live chat
-          </button>
-        )}
-      </div>
-      <div className="card next-step">
-        <div className="flow spread">
-          <h2>Next step</h2>
-          {c.stage !== "Closed" && (
-            <span className="tag">
-              {c.acknowledged
-                ? "Feedback by (UTC) " + targetDate(c.feedbackDue)
-                : "Acknowledge by (UTC) " + targetDate(c.ackDue)}
-            </span>
+            <Field
+              name="text"
+              label="Visible to reporter"
+              area
+              rows={2}
+              placeholder="Write a reply to the reporter…"
+              maxLength={10000}
+              disabled={chatSend.busy}
+            />
+            <Submit busy={chatSend.busy || j.busy}>Send message</Submit>
+            {chatSend.feedback}
+          </form>
+        </LiveChat>
+      )}
+      <div className="case-overview" id="case-overview" hidden={chatOpen}>
+        <div className="card next-step">
+          <div className="flow spread">
+            <h2>Next step</h2>
+            {c.stage !== "Closed" && (
+              <span className="tag">
+                {c.acknowledged
+                  ? "Feedback by (UTC) " + targetDate(c.feedbackDue)
+                  : "Acknowledge by (UTC) " + targetDate(c.ackDue)}
+              </span>
+            )}
+          </div>
+          {!!openWork.length && (
+            <p>
+              Complete {openWork.length} open{" "}
+              {openWork.length === 1 ? "item" : "items"} before decision,
+              resolution or closure.
+            </p>
           )}
-        </div>
-        {!!openWork.length && (
-          <p>
-            Complete {openWork.length} open{" "}
-            {openWork.length === 1 ? "item" : "items"} before decision,
-            resolution or closure.
-          </p>
-        )}
-        {myWork.length > 0 && (
-          <button
-            className="outline"
-            onClick={() =>
-              document.getElementById("activity-" + myWork[0].id)?.focus()
-            }
-          >
-            Your {myWork[0].kind.toLowerCase()} · due{" "}
-            {targetDate(myWork[0].due)} UTC <ArrowRight size={16} />
-          </button>
-        )}
-        {c.stage === "Decision Review" && c.decisionBy === me.id && (
-          <p>
-            Another authorised officer must approve your findings.{" "}
-            {c.senior &&
-              (reviewers.length
-                ? "Request a review below if needed."
-                : "Ask the owner to verify another eligible officer.")}
-          </p>
-        )}
-        {c.next
-          .filter(
-            (s: string) =>
-              c.senior ||
-              [
-                "Under Investigation",
-                "Awaiting Information",
-                "Decision Review",
-              ].includes(s),
-          )
-          .map((stage: string) => {
-            if (stage === "Resolved" && c.decisionBy === me.id) return null;
-            const returning =
-              stage === "Under Investigation" && c.stage === "Decision Review";
-            if (returning && (!c.senior || c.decisionBy === me.id)) return null;
-            if (
-              openWork.length &&
-              ["Decision Review", "Resolved", "Closed"].includes(stage)
-            )
-              return null;
-            const prompt = returning
-              ? "Changes required before approval (internal)"
-              : stage === "Initial Review" && !c.acknowledged
-                ? "Acknowledgement to reporter"
-                : (
-                    {
-                      Closed: "Closure feedback to reporter",
-                      Resolved: "Internal approval rationale",
-                      Reopened: "Reason to reopen",
-                      "Decision Review": "Findings",
-                    } as any
-                  )[stage];
-            return (
-              <form
-                key={stage}
-                onSubmit={(e) => {
-                  const v = fd(e);
-                  if (
-                    ["Resolved", "Closed", "Reopened"].includes(stage) &&
-                    !confirm("Confirm transition to " + stage + "?")
-                  )
-                    return;
-                  j.run(() => change("Transition", { ...v, stage }));
-                }}
-              >
-                {stage === "Decision Review" && (
-                  <Field
-                    name="outcome"
-                    label="Outcome"
-                    options={[
-                      "Substantiated",
-                      "Unsubstantiated",
-                      "Inconclusive",
-                      "Referred",
-                      "Out of scope",
-                    ]}
-                  />
-                )}
-                {prompt && <Field label={prompt} name="text" area />}
-                <Submit busy={j.busy}>
-                  {returning ? "Return for changes" : "Move to " + stage}
-                </Submit>
-              </form>
-            );
-          })}
-        {!c.senior && (
-          <small>
-            Intake and independent officers manage approvals, closure and
-            reopening.
-          </small>
-        )}
-      </div>
-      <div className="card">
-        <h2>Report details</h2>
-        <p>
-          {date(c.submitted)} · Acknowledge by (UTC) {targetDate(c.ackDue)} ·
-          Feedback by (UTC) {targetDate(c.feedbackDue)}
-        </p>
-        {[c.description, c.involved, c.extra, c.responses, c.outcome].map(
-          (text, i) =>
-            text && (
-              <p className="notice" key={i}>
-                {text}
-              </p>
-            ),
-        )}
-        {c.canIdentify &&
-          (identity ? (
-            <p className="note">{identity}</p>
-          ) : (
+          {myWork.length > 0 && (
             <button
               className="outline"
               onClick={() =>
-                confirm("Open the identity vault? Access is logged.") &&
-                j.run(async () => reveal((await send("identity")).identity))
+                document.getElementById("activity-" + myWork[0].id)?.focus()
               }
             >
-              View identity
+              Your {myWork[0].kind.toLowerCase()} · due{" "}
+              {targetDate(myWork[0].due)} UTC <ArrowRight size={16} />
             </button>
-          ))}
-        <details>
-          <summary>Escalation, holds and export</summary>
-          <div className="flow">
-            {["Escalate", ...(c.senior && !c.hold ? ["Hold"] : [])].map((a) => (
-              <button
-                disabled={j.busy}
-                className="danger"
-                key={a}
-                onClick={() =>
-                  confirm(
-                    a + " this case? This may permanently restrict access.",
-                  ) && j.run(() => change(a))
-                }
-              >
-                {a}
-              </button>
-            ))}
-            {c.senior && (
+          )}
+          {c.stage === "Decision Review" && c.decisionBy === me.id && (
+            <p>
+              Another authorised officer must approve your findings.{" "}
+              {c.senior &&
+                (reviewers.length
+                  ? "Request a review below if needed."
+                  : "Ask the owner to verify another eligible officer.")}
+            </p>
+          )}
+          {c.next
+            .filter(
+              (s: string) =>
+                c.senior ||
+                [
+                  "Under Investigation",
+                  "Awaiting Information",
+                  "Decision Review",
+                ].includes(s),
+            )
+            .map((stage: string) => {
+              if (stage === "Resolved" && c.decisionBy === me.id) return null;
+              const returning =
+                stage === "Under Investigation" &&
+                c.stage === "Decision Review";
+              if (returning && (!c.senior || c.decisionBy === me.id))
+                return null;
+              if (
+                openWork.length &&
+                ["Decision Review", "Resolved", "Closed"].includes(stage)
+              )
+                return null;
+              const prompt = returning
+                ? "Changes required before approval (internal)"
+                : stage === "Initial Review" && !c.acknowledged
+                  ? "Acknowledgement to reporter"
+                  : (
+                      {
+                        Closed: "Closure feedback to reporter",
+                        Resolved: "Internal approval rationale",
+                        Reopened: "Reason to reopen",
+                        "Decision Review": "Findings",
+                      } as any
+                    )[stage];
+              return (
+                <form
+                  key={stage}
+                  onSubmit={(e) => {
+                    const v = fd(e);
+                    if (
+                      ["Resolved", "Closed", "Reopened"].includes(stage) &&
+                      !confirm("Confirm transition to " + stage + "?")
+                    )
+                      return;
+                    j.run(() => change("Transition", { ...v, stage }));
+                  }}
+                >
+                  {stage === "Decision Review" && (
+                    <Field
+                      name="outcome"
+                      label="Outcome"
+                      options={[
+                        "Substantiated",
+                        "Unsubstantiated",
+                        "Inconclusive",
+                        "Referred",
+                        "Out of scope",
+                      ]}
+                    />
+                  )}
+                  {prompt && <Field label={prompt} name="text" area />}
+                  <Submit busy={j.busy}>
+                    {returning ? "Return for changes" : "Move to " + stage}
+                  </Submit>
+                </form>
+              );
+            })}
+          {!c.senior && (
+            <small>
+              Intake and independent officers manage approvals, closure and
+              reopening.
+            </small>
+          )}
+        </div>
+        <div className="card">
+          <h2>Report details</h2>
+          <p>
+            {date(c.submitted)} · Acknowledge by (UTC) {targetDate(c.ackDue)} ·
+            Feedback by (UTC) {targetDate(c.feedbackDue)}
+          </p>
+          {[c.description, c.involved, c.extra, c.responses, c.outcome].map(
+            (text, i) =>
+              text && (
+                <p className="notice" key={i}>
+                  {text}
+                </p>
+              ),
+          )}
+          {c.canIdentify &&
+            (identity ? (
+              <p className="note">{identity}</p>
+            ) : (
               <button
                 className="outline"
                 onClick={() =>
-                  confirm(
-                    "Download this sensitive case file to your device?",
-                  ) &&
-                  j.run(async () =>
-                    download(
-                      c.ref + ".json",
-                      JSON.stringify(await send("Export"), null, 2),
-                      "application/json",
-                    ),
-                  )
+                  confirm("Open the identity vault? Access is logged.") &&
+                  j.run(async () => reveal((await send("identity")).identity))
                 }
               >
-                Export investigation
+                View identity
               </button>
-            )}
-          </div>
-        </details>
-        {c.senior && (
-          <div className="pair">
-            <form
-              onSubmit={(e) => {
-                const v = fd(e);
-                if (
-                  v.action === "Exclude" &&
-                  !confirm("Exclude this person and reroute independently?")
-                )
-                  return;
-                if (
-                  v.action === "Assign" &&
-                  c.owner &&
-                  c.owner !== v.id &&
-                  !confirm(
-                    "Transfer this case? A previous assigned investigator loses access and open tasks transfer to the new owner.",
-                  )
-                )
-                  return;
-                j.run(() => change(v.action, v));
-              }}
-            >
-              <Field name="id" label="Eligible handler" options={people} />
-              <Field
-                name="action"
-                label="Access action"
-                options={["Assign", "Exclude"]}
-              />
-              <Submit busy={j.busy}>Apply</Submit>
-            </form>
-            <form
-              onSubmit={(e) => {
-                const v = fd(e);
-                j.run(() => change("Severity", v));
-              }}
-            >
-              <Field
-                name="value"
-                label="Severity"
-                defaultValue={c.severity}
-                options={["Standard", "High", "Critical"]}
-              />
-              <Submit busy={j.busy}>Update severity</Submit>
-            </form>
-          </div>
-        )}
-        {c.senior && reviewers.length > 0 && (
+            ))}
           <details>
-            <summary>Request another officer’s review</summary>
-            <form
-              onSubmit={(e) => {
-                const v = fd(e);
-                if (
-                  confirm(
-                    "Grant this officer access to the case and request a review?",
-                  )
-                )
-                  j.run(() => change("Request review", v), "Review requested.");
-              }}
-            >
-              <p>
-                The current assignment stays in place. The reviewer can access
-                this case.
-              </p>
-              <Field name="id" label="Second reviewer" options={reviewers} />
-              <Submit busy={j.busy}>Request review</Submit>
-            </form>
+            <summary>Escalation, holds and export</summary>
+            <div className="flow">
+              {["Escalate", ...(c.senior && !c.hold ? ["Hold"] : [])].map(
+                (a) => (
+                  <button
+                    disabled={j.busy}
+                    className="danger"
+                    key={a}
+                    onClick={() =>
+                      confirm(
+                        a + " this case? This may permanently restrict access.",
+                      ) && j.run(() => change(a))
+                    }
+                  >
+                    {a}
+                  </button>
+                ),
+              )}
+              {c.senior && (
+                <button
+                  className="outline"
+                  onClick={() =>
+                    confirm(
+                      "Download this sensitive case file to your device?",
+                    ) &&
+                    j.run(async () =>
+                      download(
+                        c.ref + ".json",
+                        JSON.stringify(await send("Export"), null, 2),
+                        "application/json",
+                      ),
+                    )
+                  }
+                >
+                  Export investigation
+                </button>
+              )}
+            </div>
           </details>
-        )}
-        {c.senior &&
-          c.hold &&
-          (c.holdReleaseBy === me.id ? (
-            <p>
-              Hold remains active until another officer approves the release.
-            </p>
-          ) : (
+          {c.senior && (
+            <div className="pair">
+              <form
+                onSubmit={(e) => {
+                  const v = fd(e);
+                  if (
+                    v.action === "Exclude" &&
+                    !confirm("Exclude this person and reroute independently?")
+                  )
+                    return;
+                  if (
+                    v.action === "Assign" &&
+                    c.owner &&
+                    c.owner !== v.id &&
+                    !confirm(
+                      "Transfer this case? A previous assigned investigator loses access and open tasks transfer to the new owner.",
+                    )
+                  )
+                    return;
+                  j.run(() => change(v.action, v));
+                }}
+              >
+                <Field name="id" label="Eligible handler" options={people} />
+                <Field
+                  name="action"
+                  label="Access action"
+                  options={["Assign", "Exclude"]}
+                />
+                <Submit busy={j.busy}>Apply</Submit>
+              </form>
+              <form
+                onSubmit={(e) => {
+                  const v = fd(e);
+                  j.run(() => change("Severity", v));
+                }}
+              >
+                <Field
+                  name="value"
+                  label="Severity"
+                  defaultValue={c.severity}
+                  options={["Standard", "High", "Critical"]}
+                />
+                <Submit busy={j.busy}>Update severity</Submit>
+              </form>
+            </div>
+          )}
+          {c.senior && reviewers.length > 0 && (
             <details>
-              <summary>
-                {c.holdReleaseBy
-                  ? "Review hold release"
-                  : "Request hold release"}
-              </summary>
+              <summary>Request another officer’s review</summary>
               <form
                 onSubmit={(e) => {
                   const v = fd(e);
                   if (
                     confirm(
-                      "Record this hold decision? Two different officers must agree to lift the hold.",
+                      "Grant this officer access to the case and request a review?",
                     )
                   )
-                    j.run(() => change("Release hold", v));
+                    j.run(
+                      () => change("Request review", v),
+                      "Review requested.",
+                    );
                 }}
               >
-                <Field
-                  name="text"
-                  label="Internal justification"
-                  area
-                  maxLength={10000}
-                />
-                <Submit busy={j.busy}>
-                  {c.holdReleaseBy ? "Approve release" : "Submit request"}
-                </Submit>
+                <p>
+                  The current assignment stays in place. The reviewer can access
+                  this case.
+                </p>
+                <Field name="id" label="Second reviewer" options={reviewers} />
+                <Submit busy={j.busy}>Request review</Submit>
               </form>
             </details>
-          ))}
-      </div>
-      <div className="card">
-        <h2>Case activity</h2>
-        {!c.test && (
-          <LiveChat snapshot={c} onLost={() => void back().catch(() => {})} />
-        )}
-        <div className="segments" role="group" aria-label="Audience">
-          <button
-            type="button"
-            aria-pressed={!reply}
-            disabled={j.busy}
-            onClick={() => compose("team")}
-          >
-            <LockKeyhole size={15} />
-            Internal entry
-          </button>
-          <button
-            type="button"
-            aria-pressed={reply}
-            disabled={j.busy}
-            onClick={() => compose("reporter")}
-          >
-            <MessageCircle size={15} />
-            Reply to reporter
-          </button>
-        </div>
-        <form
-          key={audience}
-          className={reply ? "reply-box" : "internal-box"}
-          onSubmit={(e) => {
-            const v = fd(e),
-              f = e.currentTarget;
-            j.run(async () => {
-              await change("Record", v);
-              writeDraft((old) => ({ ...old, [audience]: "" }));
-              f.reset();
-            });
-          }}
-        >
-          {reply ? (
-            <>
-              <input type="hidden" name="kind" value="Message" />
-              <strong>
-                This reply will go to the reporter’s private mailbox.
-              </strong>
-            </>
-          ) : (
-            <>
-              <strong>
-                Only the authorised case team can read this entry.
-              </strong>
-              <Field
-                label="Add entry"
-                name="kind"
-                value={kind}
-                onChange={(e: any) => choose(e.target.value)}
-                options={[
-                  "Internal note",
-                  "Plan",
-                  "Task",
-                  "Witness",
-                  "Interview",
-                  "Finding",
-                  "Root cause",
-                  "Corrective action",
-                  "Preventive action",
-                  "Protection action",
-                  "Recommendation",
-                  "Protection assessment",
-                ]}
-              />
-              {tracked.includes(kind) && (
-                <>
-                  <Field
-                    name="id"
-                    label="Task owner with current case access"
-                    options={people.filter((p: any) =>
-                      c.participants.some((u: any) => u.id === p.id),
-                    )}
-                  />
-                  <Field name="due" label="Due" type="date" />
-                </>
-              )}
-            </>
           )}
-          <Field
-            disabled={j.busy}
-            value={drafts[audience]}
-            onChange={(e: any) =>
-              writeDraft({ ...drafts, [audience]: e.target.value })
-            }
-            name="text"
-            area
-            label={reply ? "Visible to reporter" : "Internal only"}
-            maxLength={10000}
-          />
-          <Submit busy={j.busy}>{reply ? "Send message" : "Save entry"}</Submit>
-        </form>
-        {c.entries
-          .filter((e: any) => c.test || !chatKinds.includes(e.kind))
-          .map((e: any) => (
-            <section
-              key={e.id}
-              className="note"
-              id={"activity-" + e.id}
-              tabIndex={-1}
-            >
-              <strong>{e.kind}</strong> · {date(e.created)}{" "}
-              {e.due &&
-                " · Due " +
-                  e.due.slice(0, 10) +
-                  " UTC · " +
-                  (c.people.find((u: any) => u.id === e.userId)?.name ||
-                    "Previous handler")}
-              <div className="notice">{e.text}</div>
-              {tracked.includes(e.kind) &&
-                (e.done
-                  ? "Completed"
-                  : (c.senior || me.id === e.userId) && (
-                      <button
-                        onClick={() =>
-                          j.run(() => change("Complete", { id: e.id }))
-                        }
-                      >
-                        Complete
-                      </button>
-                    ))}
-            </section>
-          ))}
-        {!c.optedOut && (
+          {c.senior &&
+            c.hold &&
+            (c.holdReleaseBy === me.id ? (
+              <p>
+                Hold remains active until another officer approves the release.
+              </p>
+            ) : (
+              <details>
+                <summary>
+                  {c.holdReleaseBy
+                    ? "Review hold release"
+                    : "Request hold release"}
+                </summary>
+                <form
+                  onSubmit={(e) => {
+                    const v = fd(e);
+                    if (
+                      confirm(
+                        "Record this hold decision? Two different officers must agree to lift the hold.",
+                      )
+                    )
+                      j.run(() => change("Release hold", v));
+                  }}
+                >
+                  <Field
+                    name="text"
+                    label="Internal justification"
+                    area
+                    maxLength={10000}
+                  />
+                  <Submit busy={j.busy}>
+                    {c.holdReleaseBy ? "Approve release" : "Submit request"}
+                  </Submit>
+                </form>
+              </details>
+            ))}
+        </div>
+        <div className="card">
+          <h2>Internal case activity</h2>
           <form
+            className="internal-box"
             onSubmit={(e) => {
-              const v = fd(e);
-              j.run(() => change("Schedule", { days: Number(v.days) }));
+              const v = fd(e),
+                f = e.currentTarget;
+              j.run(async () => {
+                await change("Record", v);
+                f.reset();
+              });
             }}
           >
-            {c.followUp && <p>Scheduled for {date(c.followUp)}</p>}
+            <strong className="row">
+              <LockKeyhole size={16} aria-hidden /> Only the authorised case
+              team can read this entry.
+            </strong>
             <Field
-              name="days"
-              label="Mailbox protection check-in · days from now"
-              options={[30, 60, 90, 180]}
+              label="Add entry"
+              name="kind"
+              value={kind}
+              onChange={(e: any) => choose(e.target.value)}
+              options={[
+                "Internal note",
+                "Plan",
+                "Task",
+                "Witness",
+                "Interview",
+                "Finding",
+                "Root cause",
+                "Corrective action",
+                "Preventive action",
+                "Protection action",
+                "Recommendation",
+                "Protection assessment",
+              ]}
             />
-            <Submit busy={j.busy}>Schedule check-in</Submit>
-          </form>
-        )}
-      </div>
-      {((me.enabled && !c.test) || c.files.length > 0) && (
-        <section className="card asset-pick">
-          <div className="row spread">
-            <h2>Evidence</h2>
-            {c.files.some((f: any) => f.scanState === "pending") && (
-              <button
-                type="button"
-                className="outline"
-                disabled={j.busy}
-                onClick={() => j.run(d.reload)}
-              >
-                Refresh status
-              </button>
+            {tracked.includes(kind) && (
+              <>
+                <Field
+                  name="id"
+                  label="Task owner with current case access"
+                  options={people.filter((p: any) =>
+                    c.participants.some((u: any) => u.id === p.id),
+                  )}
+                />
+                <Field name="due" label="Due" type="date" />
+              </>
             )}
-          </div>
-          <FileList
-            files={c.files}
-            download={(id) => send("download", { id })}
-          />
-          {me.enabled && !c.test && (
-            <Upload
-              ready={me.scannerReady !== false}
-              send={(base64) => send("upload", { base64 })}
-              onStored={d.reload}
+            <Field
+              disabled={j.busy}
+              name="text"
+              area
+              label="Internal only"
+              maxLength={10000}
             />
+            <Submit busy={j.busy}>Save entry</Submit>
+          </form>
+          {c.entries
+            .filter((e: any) => c.test || !chatKinds.includes(e.kind))
+            .map((e: any) => (
+              <section
+                key={e.id}
+                className="note"
+                id={"activity-" + e.id}
+                tabIndex={-1}
+              >
+                <strong>{e.kind}</strong> · {date(e.created)}{" "}
+                {e.due &&
+                  " · Due " +
+                    e.due.slice(0, 10) +
+                    " UTC · " +
+                    (c.people.find((u: any) => u.id === e.userId)?.name ||
+                      "Previous handler")}
+                <div className="notice">{e.text}</div>
+                {tracked.includes(e.kind) &&
+                  (e.done
+                    ? "Completed"
+                    : (c.senior || me.id === e.userId) && (
+                        <button
+                          onClick={() =>
+                            j.run(() => change("Complete", { id: e.id }))
+                          }
+                        >
+                          Complete
+                        </button>
+                      ))}
+              </section>
+            ))}
+          {!c.optedOut && (
+            <form
+              onSubmit={(e) => {
+                const v = fd(e);
+                j.run(() => change("Schedule", { days: Number(v.days) }));
+              }}
+            >
+              {c.followUp && <p>Scheduled for {date(c.followUp)}</p>}
+              <Field
+                name="days"
+                label="Mailbox protection check-in · days from now"
+                options={[30, 60, 90, 180]}
+              />
+              <Submit busy={j.busy}>Schedule check-in</Submit>
+            </form>
           )}
-        </section>
-      )}
-      <details className="card">
-        <summary>Audit history</summary>
-        {c.events.map((x: any) => (
-          <p key={x.seq}>
-            {new Date(x.created).toLocaleString()} · {x.action} · {x.actor}
-          </p>
-        ))}
-      </details>
+        </div>
+        {((me.enabled && !c.test) || c.files.length > 0) && (
+          <section className="card asset-pick">
+            <div className="row spread">
+              <h2>Evidence</h2>
+              {c.files.some((f: any) => f.scanState === "pending") && (
+                <button
+                  type="button"
+                  className="outline"
+                  disabled={j.busy}
+                  onClick={() => j.run(d.reload)}
+                >
+                  Refresh status
+                </button>
+              )}
+            </div>
+            <FileList
+              files={c.files}
+              download={(id) => send("download", { id })}
+            />
+            {me.enabled && !c.test && (
+              <Upload
+                ready={me.scannerReady !== false}
+                send={(base64) => send("upload", { base64 })}
+                onStored={d.reload}
+              />
+            )}
+          </section>
+        )}
+        <details className="card">
+          <summary>Audit history</summary>
+          {c.events.map((x: any) => (
+            <p key={x.seq}>
+              {new Date(x.created).toLocaleString()} · {x.action} · {x.actor}
+            </p>
+          ))}
+        </details>
+      </div>
     </>
   );
 }

@@ -5,7 +5,7 @@
   "dependencies": {
     "@aws-sdk/client-kms": "3.1196.0",
     "@aws-sdk/client-s3": "3.1196.0",
-    "@fontsource/poppins": "5.3.1",
+    "@fontsource-variable/nunito": "6.0.2",
     "@nestjs/common": "11.2.15",
     "@nestjs/core": "11.2.15",
     "@nestjs/platform-express": "11.2.15",

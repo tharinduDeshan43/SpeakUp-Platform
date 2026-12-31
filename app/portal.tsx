@@ -115,10 +115,12 @@ function Site({ slug, form = "" }: { slug: string; form?: string }) {
     [body, setBody] = useState<any>({}),
     [credentials, save] = useState<any>({}),
     [box, setBox] = useState<any>(),
+    [chatOpen, showChat] = useState(false),
     [files, setFiles] = useState<File[]>([]),
     [status, progress] = useState(""),
     [problems, fail] = useState<string[]>([]);
   const j = useJob();
+  const chatSend = useJob();
   const c = data?.config,
     l = lang || c?.languages[0] || "en",
     t = translations[l].split("|");
@@ -131,6 +133,7 @@ function Site({ slug, form = "" }: { slug: string; form?: string }) {
       save({});
       setBody({});
       setBox(null);
+      showChat(false);
       go("home");
     };
     const timer = setTimeout(clear, 15 * 60000);
@@ -483,8 +486,9 @@ function Site({ slug, form = "" }: { slug: string; form?: string }) {
             <strong>
               {box.category} · {box.stage}
             </strong>
-            <p className="notice">{box.description}</p>
             <LiveChat
+              active={chatOpen}
+              select={showChat}
               snapshot={box}
               mailbox={{ slug, form, secret: credentials.secret }}
               onLost={close}
@@ -494,7 +498,7 @@ function Site({ slug, form = "" }: { slug: string; form?: string }) {
                 onSubmit={(e) => {
                   const d = fd(e),
                     f = e.currentTarget;
-                  j.run(async () => {
+                  chatSend.run(async () => {
                     setBox(await mail(d));
                     f.reset();
                   }, "Message sent.");
@@ -503,6 +507,7 @@ function Site({ slug, form = "" }: { slug: string; form?: string }) {
                 <Field
                   label="Message type"
                   name="action"
+                  disabled={chatSend.busy}
                   options={[
                     "Reply",
                     "Meeting request",
@@ -515,41 +520,45 @@ function Site({ slug, form = "" }: { slug: string; form?: string }) {
                   label="Your message"
                   area
                   rows={2}
-                  disabled={j.busy}
+                  disabled={chatSend.busy}
                   placeholder="Write to the case team…"
                   maxLength={10000}
                 />
-                <Submit busy={j.busy}>Send message</Submit>
+                <Submit busy={chatSend.busy || j.busy}>Send message</Submit>
+                {chatSend.feedback}
               </form>
             </LiveChat>
-            {(data.enabled || box.files?.length > 0) && (
-              <section className="asset-pick">
-                <h2>Your files</h2>
-                <FileList files={box.files || []} />
-                {data.enabled && (
-                  <Upload
-                    ready={data.scannerReady !== false}
-                    send={(base64) => mail({ action: "upload", base64 })}
-                    onStored={async () => setBox(await mail({}))}
-                    initial={files}
-                  />
-                )}
-              </section>
-            )}
-            {!box.optedOut && (
-              <button
-                className="outline"
-                onClick={() =>
-                  confirm("Stop scheduled mailbox check-ins?") &&
-                  j.run(async () => setBox(await mail({ action: "optout" })))
-                }
-              >
-                Opt out of check-ins
-              </button>
-            )}
+            <div className="case-overview" id="case-overview" hidden={chatOpen}>
+              <p className="notice">{box.description}</p>
+              {(data.enabled || box.files?.length > 0) && (
+                <section className="asset-pick">
+                  <h2>Your files</h2>
+                  <FileList files={box.files || []} />
+                  {data.enabled && (
+                    <Upload
+                      ready={data.scannerReady !== false}
+                      send={(base64) => mail({ action: "upload", base64 })}
+                      onStored={async () => setBox(await mail({}))}
+                      initial={files}
+                    />
+                  )}
+                </section>
+              )}
+              {!box.optedOut && (
+                <button
+                  className="outline"
+                  onClick={() =>
+                    confirm("Stop scheduled mailbox check-ins?") &&
+                    j.run(async () => setBox(await mail({ action: "optout" })))
+                  }
+                >
+                  Opt out of check-ins
+                </button>
+              )}
+            </div>
           </>
         )}
-        {j.feedback}
+        {!chatOpen && j.feedback}
         {page !== "home" && (
           <button
             className="plain"

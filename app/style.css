@@ -15,10 +15,19 @@ body {
   color: var(--ink);
   background: #f7f8fc;
   font:
-    400 14px/1.65 Poppins,
+    400 15px/1.55 "Nunito Variable",
     Arial,
     sans-serif;
   overflow-wrap: anywhere;
+}
+button,
+input,
+select,
+textarea,
+option,
+optgroup,
+input::file-selector-button {
+  font-family: inherit;
 }
 a {
   color: inherit;

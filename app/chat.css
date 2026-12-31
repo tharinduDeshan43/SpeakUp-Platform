@@ -1,6 +1,64 @@
+.case-overview:not([hidden]) {
+  display: contents;
+}
+.case-overview[hidden],
+.case-chat[hidden] {
+  display: none;
+}
+.conversation-nav {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  align-items: stretch;
+  gap: 4px;
+  padding: 5px;
+  border: 1px solid #dee0ef;
+  background: #efeff9;
+  border-radius: 16px;
+  width: 100%;
+}
+.conversation-nav button[aria-pressed] {
+  color: #48506f;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  align-items: center;
+  justify-content: center;
+  min-width: 0;
+  min-height: 44px;
+  border-radius: 11px;
+  box-shadow: none;
+  background: transparent;
+  border: 1px solid transparent;
+  font-size: 15px;
+  font-weight: 750;
+  padding: 8px 10px;
+  line-height: 1.2;
+}
+.conversation-nav button[aria-pressed]:hover {
+  color: #4827ba;
+  background: #fafaff;
+  transform: none;
+}
+.conversation-nav button[aria-pressed="true"] {
+  background: #fff;
+  color: #4e2abf;
+  border-color: #e0dbfb;
+  box-shadow: 0 2px 5px #27205c12;
+}
+.conversation-nav [role="status"]:not(:empty) {
+  padding: 3px 7px;
+  background: #5533c4;
+  color: white;
+  font-size: 12px;
+  font-weight: 750;
+  border-radius: 20px;
+}
+.conversation-nav [role="status"]:empty {
+  display: none;
+}
 .case-chat {
   min-width: 0;
-  margin: 16px 0;
+  margin: 0;
   border: 1px solid #dedff0;
   border-radius: 16px;
   overflow: hidden;
@@ -63,8 +121,8 @@
   flex-direction: column;
   gap: 12px;
   overflow-y: auto;
-  min-height: 100px;
-  max-height: clamp(230px, 44vh, 440px);
+  min-height: clamp(165px, 28dvh, 290px);
+  max-height: clamp(245px, 45dvh, 500px);
   padding: 16px;
   overflow-anchor: none;
 }
@@ -79,7 +137,7 @@
   align-self: flex-start;
   max-width: 88%;
   padding: 10px 14px;
-  font-size: 14px;
+  font-size: 15px;
   background: white;
   color: var(--ink);
   border-radius: 15px 15px 15px 3px;
@@ -140,11 +198,37 @@
   margin: 8px auto;
   color: #5033b9;
 }
-.case-header .chat-shortcut {
-  width: fit-content;
-  margin-top: 8px;
+.case-chat .chat-compose button {
+  font-weight: 700;
+}
+.case-chat .chat-compose label {
+  font-weight: 700;
+}
+.case-chat .chat-compose textarea {
+  font-weight: 450;
+}
+.case-chat .chat-compose :is(select, textarea) {
+  margin-top: 5px;
+}
+.case-chat .chat-head h3 {
+  font-weight: 800;
+}
+.case-chat .chat-bubble header strong {
+  font-weight: 800;
 }
 @media (max-width: 520px) {
+  .conversation-nav button[aria-pressed] {
+    font-size: 14px;
+    padding: 7px 3px;
+    gap: 4px;
+  }
+  .conversation-nav button[aria-pressed] svg {
+    width: 15px;
+  }
+  .conversation-nav [role="status"]:not(:empty) {
+    font-size: 11px;
+    padding: 3px 5px;
+  }
   .case-chat .chat-log,
   .case-chat .chat-compose {
     padding: 10px;

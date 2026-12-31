@@ -148,6 +148,19 @@ try {
   });
   await page.goto(root + "/");
   await page.getByText("Choose a workspace").waitFor();
+  assert.ok(
+    await page.evaluate(async () => {
+      const faces = await document.fonts.load(
+        '700 16px "Nunito Variable"',
+        "SpeakUp",
+      );
+      return (
+        faces.length > 0 &&
+        faces.every((font) => font.status === "loaded") &&
+        getComputedStyle(document.body).fontFamily.includes("Nunito")
+      );
+    }),
+  );
   assert.equal(await page.locator(".launch-grid a").count(), 4);
   for (const width of [1440, 768, 320]) {
     await page.setViewportSize({ width, height: 840 });
@@ -220,9 +233,12 @@ try {
   await page.getByLabel("Reference").fill("SU-0123456789AB");
   await page.getByLabel("Access key").fill("a".repeat(32));
   await page.getByRole("button", { name: "Open mailbox" }).click();
+  await page.getByRole("button", { name: "Live chat", exact: true }).click();
   await page.getByLabel("Your message").fill("Draft after reconnect");
   await page.getByRole("button", { name: "Retry connection" }).click();
   await page.getByText("Synthetic live question").waitFor();
+  await page.getByRole("button", { name: "My report" }).click();
+  await page.getByRole("button", { name: "Live chat", exact: true }).click();
   assert.equal(
     await page.getByLabel("Your message").inputValue(),
     "Draft after reconnect",
@@ -232,6 +248,7 @@ try {
       () => document.documentElement.scrollWidth <= innerWidth,
     ),
   );
+  await page.getByRole("button", { name: "My report" }).click();
   await page.locator('input[type="file"]').setInputFiles({
     name: "sample.jpg",
     mimeType: "image/jpeg",

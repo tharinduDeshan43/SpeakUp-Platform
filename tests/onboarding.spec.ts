@@ -286,6 +286,7 @@ test("register, verify, resume a draft, test, publish and collect anonymous surv
   await move(second, "Closed");
   await expect(second.getByText("Closed", { exact: true })).toBeVisible();
   await click(audience, "Refresh");
+  await click(audience, "Live chat");
   await expect(audience.getByText("The issue was addressed")).toBeVisible();
   await expect(
     audience.getByText(/Private action plan|Private approval|Private findings/),
