@@ -97,6 +97,7 @@ async function request(
   if (!r.ok)
     throw Object.assign(new Error(d.error || "Action failed. Retry."), {
       status: r.status,
+      field: d.field,
     });
   if (previewRoot && op === "qr") {
     const { default: QR } = await import("qrcode");
@@ -135,6 +136,10 @@ export function useJob() {
     busy,
     run,
     error,
+    clearFeedback() {
+      say("");
+      fail("");
+    },
     feedback: (
       <div aria-live="polite" className="feedback">
         {busy ? (
@@ -252,13 +257,15 @@ export function Check({ children, ...props }: any) {
 }
 export function Submit({
   busy,
+  disabled = false,
   children,
 }: {
   busy: boolean;
+  disabled?: boolean;
   children: ReactNode;
 }) {
   return (
-    <button disabled={busy} aria-busy={busy} type="submit">
+    <button disabled={busy || disabled} aria-busy={busy} type="submit">
       {busy ? (
         <>
           <LoaderCircle size={17} className="spin" />

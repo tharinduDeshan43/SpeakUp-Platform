@@ -107,7 +107,7 @@ export function Overview({
               <div className="row">
                 {f.version > 0 && (
                   <button
-                    className="plain link"
+                    className="outline"
                     aria-label={"Share " + f.name}
                     disabled={busy}
                     onClick={() => edit(f.slug, "Integration")}
@@ -163,7 +163,7 @@ export function Overview({
                 ? pending + " awaiting verification"
                 : "Everyone with active access is verified."}
             </p>
-            <button className="plain link" onClick={() => select("Team")}>
+            <button className="outline" onClick={() => select("Team")}>
               Manage team <ArrowRight size={16} />
             </button>
           </section>

@@ -117,7 +117,7 @@ export function FilePicker({ files, setFiles, disabled, ready }: Selection) {
           </div>
           <button
             type="button"
-            className="plain"
+            className="outline"
             disabled={disabled}
             aria-label={"Remove " + file.name}
             onClick={() => {

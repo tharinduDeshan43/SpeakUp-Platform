@@ -62,6 +62,81 @@ test("every marketing content route resolves with its title, sitemap and robots"
   expect((await page.goto(market + "/unknown-route"))?.status()).toBe(404);
   await expect(page.getByText("Page unavailable")).toBeVisible();
 });
+test("team detects existing email, keeps edits and handles a stale roster", async ({
+  page,
+}) => {
+  await sign(page, "owner");
+  const buttons = page.locator("button:visible");
+  const noUnderlinedActions = async () =>
+    expect(
+      await buttons.evaluateAll(
+        (nodes) =>
+          nodes.filter((node) =>
+            getComputedStyle(node).textDecorationLine.includes("underline"),
+          ).length,
+      ),
+    ).toBe(0);
+  await noUnderlinedActions();
+  const manage = page.getByRole("button", { name: "Manage team" });
+  await expect(manage).toHaveCSS("border-top-style", "solid");
+  await page.screenshot({ path: ".local/updated-actions.png", fullPage: true });
+  await manage.click();
+  await click(page, "Invite member");
+  await page.getByRole("radio", { name: "Other roles" }).check();
+  await page.getByLabel("Additional role").selectOption("CEO");
+  const address = page.getByLabel("Work email");
+  const name = page.getByLabel("Full name");
+  const add = page.getByRole("button", { name: "Add member", exact: true });
+  const alert = page.locator(".team-invite").getByRole("alert");
+  await name.fill("Avery West");
+  await address.fill("OWNER@Gulf-Services.invalid");
+  await expect(address).toHaveAttribute("aria-invalid", "true");
+  await expect(address).toHaveAccessibleDescription(/Owner.*Verified/);
+  await expect(add).toBeDisabled();
+  await click(page, "View member");
+  await expect(
+    page
+      .locator(".team-member")
+      .filter({ hasText: "owner@gulf-services.invalid" }),
+  ).toBeFocused();
+  const email = "avery-" + Date.now() + "@example.invalid";
+  await address.fill(email);
+  await expect(alert).toHaveCount(0);
+  await expect(add).toBeEnabled();
+  // A second window adds the email after the page was loaded.
+  const other = await page.request.post(staff + "/api/manage", {
+    headers: { origin: staff, "X-Speak": "1" },
+    data: { action: "invite", role: "Employee", name: "Avery West", email },
+  });
+  expect(other.ok()).toBe(true);
+  await add.click();
+  await expect(alert).toContainText("Employee · Pending");
+  await expect(address).toBeFocused();
+  await expect(name).toHaveValue("Avery West");
+  await expect(page.getByLabel("Additional role")).toHaveValue("CEO");
+  await expect(add).toBeDisabled();
+  await noUnderlinedActions();
+  await expect(
+    page.locator(".team-list > div").filter({ hasText: email }),
+  ).toHaveCount(1);
+  await page
+    .locator(".team-invite")
+    .screenshot({ path: ".local/duplicate-invite.png" });
+  for (const width of [768, 390, 320]) {
+    await page.setViewportSize({ width, height: 844 });
+    expect(
+      await page.evaluate(() => document.documentElement.scrollWidth),
+    ).toBeLessThanOrEqual(width);
+    if (width === 390)
+      await page
+        .locator(".team-invite")
+        .screenshot({ path: ".local/duplicate-mobile.png" });
+  }
+  await address.fill("different@example.invalid");
+  await expect(address).not.toHaveAttribute("aria-invalid", "true");
+  await expect(add).toBeEnabled();
+  await expect(alert).toHaveCount(0);
+});
 test("readiness evidence, subscription and policy approval", async ({
   page,
   browser,

@@ -283,7 +283,7 @@ export function Staff({
             </div>
           </div>
           <button
-            className="plain"
+            className="outline"
             onClick={() =>
               j.run(async () => {
                 await api("logout");
@@ -702,9 +702,9 @@ function Login({ o, platform, initial, onLogin }: any) {
         {j.feedback}
         <Submit busy={j.busy}>{pending ? "Sign in" : "Request code"}</Submit>
         {pending && (
-          <div className="row spread">
+          <div className="code-actions">
             <button
-              className="plain link"
+              className="outline"
               type="button"
               disabled={j.busy}
               onClick={() => j.run(async () => set(null))}
@@ -712,7 +712,7 @@ function Login({ o, platform, initial, onLogin }: any) {
               Change details
             </button>
             <button
-              className="plain link"
+              className="outline"
               type="button"
               disabled={j.busy}
               onClick={() =>
@@ -1067,7 +1067,7 @@ function Setup({ me, reload, openTeam, o, adding }: any) {
               Independent recipient.
             </span>
             <button
-              className="plain link"
+              className="outline"
               disabled={j.busy}
               onClick={() =>
                 j.run(() => save(status.intake === "Verified" ? 7 : 6))
@@ -1128,7 +1128,7 @@ function Setup({ me, reload, openTeam, o, adding }: any) {
               <>
                 <img src={draft.logo} className="logoimg" alt="Company" />
                 <button
-                  className="plain"
+                  className="danger"
                   onClick={() => set({ ...draft, logo: "" })}
                 >
                   Remove draft logo

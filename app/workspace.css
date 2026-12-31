@@ -134,6 +134,130 @@
 .work-action p {
   font-size: 14px;
 }
+.team-actions {
+  gap: 10px;
+}
+.team-invite .invite-heading {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  border-bottom: 1px solid var(--line);
+  padding-bottom: 18px;
+}
+.team-invite .tile {
+  flex: none;
+}
+.team-invite fieldset {
+  min-width: 0;
+}
+.team-invite :is(.invite-heading, .role-heading) p {
+  margin-top: 4px;
+  font-size: 13px;
+}
+.team-invite :is(h2, h3, label, .role-option strong) {
+  font-weight: 700;
+}
+.team-invite .role-heading {
+  margin-bottom: -6px;
+}
+.team-invite .role-option {
+  padding: 16px;
+  gap: 8px;
+  border: 1px solid #cdd1e1;
+  background: #fff;
+}
+.team-invite .role-option:hover {
+  border-color: #8e7bdf;
+  background: #fbfaff;
+}
+.team-invite .role-option:has(input:checked) strong {
+  color: #4825bb;
+}
+.team-invite .invite-identity {
+  align-items: start;
+}
+.team-invite #team-email[aria-invalid="true"] {
+  border-color: #b32949;
+  box-shadow: 0 0 0 3px #b3294912;
+}
+.invite-conflict {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 10px;
+  padding: 13px 15px;
+  border-radius: 12px;
+  background: #fff5f6;
+  border: 1px solid #f1c6d0;
+  color: #9e1c3d;
+}
+.invite-conflict > svg {
+  align-self: start;
+  margin-top: 2px;
+}
+.invite-conflict p {
+  font-size: 13px;
+  color: #69394a;
+  margin-top: 3px;
+}
+.invite-submit {
+  border-top: 1px solid var(--line);
+  padding-top: 18px;
+  display: flex;
+  justify-content: flex-end;
+}
+.team-invite .invite-submit button {
+  min-width: 154px;
+}
+.team-invite .invite-submit button:disabled:not([aria-busy="true"]) {
+  background: #ececf4;
+  color: #555c75;
+  border-color: #dedfeb;
+  box-shadow: none;
+  opacity: 1;
+}
+.team-member {
+  scroll-margin-block: 90px;
+  gap: 12px;
+}
+.team-member:focus {
+  outline: 3px solid var(--focus);
+  outline-offset: 4px;
+  border-radius: 8px;
+  background: #f6f4ff;
+}
+.team-member .member-name {
+  flex: 1 1 200px;
+  overflow-wrap: anywhere;
+}
+.team-member .member-name small {
+  margin-top: 3px;
+  font-size: 13px;
+}
+.team-member .member-actions {
+  gap: 10px;
+  font-size: 13px;
+}
+@media (max-width: 720px) {
+  .team-invite .role-option {
+    padding: 12px;
+    gap: 4px 8px;
+  }
+  .invite-conflict {
+    grid-template-columns: auto minmax(0, 1fr);
+  }
+  .invite-conflict button {
+    grid-column: 2;
+    justify-self: start;
+  }
+  .team-invite .invite-submit button {
+    width: 100%;
+  }
+  .team-actions button {
+    flex: 1 0 auto;
+    padding-inline: 10px;
+  }
+}
 .work-grid {
   display: grid;
   align-items: start;
@@ -198,22 +322,21 @@
   border-radius: 20px;
 }
 .work-side .alerts {
-  gap: 0;
+  gap: 8px;
   max-height: 450px;
   overflow: auto;
 }
 .alerts h2 {
   padding-bottom: 10px;
 }
-.alerts button.plain {
+.alerts button.outline {
   display: grid;
   text-align: start;
   justify-content: start;
   gap: 5px;
   align-self: stretch;
-  padding: 12px 0;
-  border-radius: 0;
-  border-top: 1px solid var(--line);
+  padding: 10px 12px;
+  overflow-wrap: anywhere;
 }
 .alerts small {
   font-size: 11px;
@@ -307,7 +430,7 @@
   border-top: 1px solid var(--line);
 }
 .form-line button {
-  font-size: 12px;
+  font-size: 13px;
   padding: 8px 11px;
 }
 .form-line small,
@@ -320,7 +443,8 @@
   font-weight: 400;
 }
 .form-line .row {
-  gap: 4px;
+  gap: 8px;
+  flex-wrap: wrap;
 }
 .queue {
   table-layout: fixed;
@@ -370,17 +494,15 @@
 .queue td:nth-child(2) strong {
   font-weight: 500;
 }
-.queue .case-open.plain {
+.queue .case-open.outline {
   display: block;
   position: static;
-  padding: 0;
+  padding: 7px 10px;
+  margin-bottom: 5px;
   text-align: start;
-  min-height: 0;
-  color: inherit;
+  min-height: 44px;
   max-width: 100%;
-  transition: none;
   transform: none;
-  background: none;
 }
 .queue .case-open::after {
   content: "";

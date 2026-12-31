@@ -561,7 +561,7 @@ function Site({ slug, form = "" }: { slug: string; form?: string }) {
         {!chatOpen && j.feedback}
         {page !== "home" && (
           <button
-            className="plain"
+            className="outline"
             disabled={j.busy}
             onClick={() => {
               if (

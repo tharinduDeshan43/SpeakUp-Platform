@@ -206,7 +206,7 @@ export function LiveChat({
         {(status === "Reconnecting" || status === "Updates paused") && (
           <button
             type="button"
-            className="plain"
+            className="outline"
             onClick={() => retry.current()}
           >
             <RefreshCw size={15} />
@@ -261,7 +261,7 @@ export function LiveChat({
           })}
         </div>
         {!!unread && (
-          <button type="button" className="plain chat-latest" onClick={bottom}>
+          <button type="button" className="outline chat-latest" onClick={bottom}>
             <ArrowDown size={15} />
             {unread} new {unread === 1 ? "message" : "messages"}
           </button>

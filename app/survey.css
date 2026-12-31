@@ -173,7 +173,7 @@
   margin-bottom: 5px;
 }
 .participation details summary:hover {
-  text-decoration: underline;
+  color: var(--purple);
 }
 .participation summary svg {
   margin: 0;

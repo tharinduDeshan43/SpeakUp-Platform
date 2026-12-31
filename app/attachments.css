@@ -121,7 +121,7 @@
   padding: 7px 12px;
   font-size: 13px;
 }
-.asset-line > button.plain {
+.asset-line > button.outline {
   padding: 9px;
 }
 .asset-line details {

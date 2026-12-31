@@ -44,6 +44,7 @@ export class Problem extends Error {
   constructor(
     message: string,
     public status = 400,
+    public field?: "email",
   ) {
     super(message);
   }

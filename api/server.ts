@@ -94,7 +94,7 @@ class Api {
       res.status(200).json(result);
     } catch (e: any) {
       if (e instanceof Problem)
-        return res.status(e.status).json({ error: e.message });
+        return res.status(e.status).json({ error: e.message, field: e.field });
       if (e instanceof ZodError)
         return res.status(400).json({
           error:

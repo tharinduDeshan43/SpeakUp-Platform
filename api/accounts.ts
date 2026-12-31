@@ -7,6 +7,7 @@ import {
   token,
   audit,
   check,
+  Problem,
   email,
   str,
   slug,
@@ -422,6 +423,17 @@ export async function manage(tx: Tx, m: Member, action: string, b: any) {
       "External access needs a future expiry.",
       400,
     );
+    // Owner only. The tenant lock also serializes two simultaneous invitations.
+    const existing = await tx.member.findUnique({
+      where: { tenant_email: { tenant, email: data.email } },
+      select: { id: true },
+    });
+    if (existing)
+      throw new Problem(
+        "This email already belongs to a member of this company. Check the team list or use a different work email.",
+        409,
+        "email",
+      );
     checkNewMember(data.email, m.email);
     const candidate = await tx.member.create({
       data: { ...data, tenant, expiry },

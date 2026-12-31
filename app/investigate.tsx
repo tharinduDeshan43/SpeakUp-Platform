@@ -240,7 +240,7 @@ export function Cases({ me, reload }: any) {
                       <tr key={c.ref}>
                         <td>
                           <button
-                            className="plain case-open"
+                            className="outline case-open"
                             aria-label={c.ref}
                             onClick={() => view(c.ref)}
                           >
@@ -389,7 +389,7 @@ export function Cases({ me, reload }: any) {
               </h2>
               {!me.notices.length && <p>No notifications yet.</p>}
               {me.notices.map((n: any, i: number) => (
-                <button className="plain" key={i} onClick={() => view(n.ref)}>
+                <button className="outline" key={i} onClick={() => view(n.ref)}>
                   <span>{n.kind}</span>
                   <small>
                     {n.ref} · {date(n.created)}
@@ -447,13 +447,13 @@ function CaseView({ me, refId, back }: any) {
   return (
     <>
       <div className="flow spread">
-        <button className="plain link" onClick={back}>
+        <button className="outline" onClick={back}>
           ← All cases
         </button>
         {!chatOpen && (
           <button
             disabled={j.busy}
-            className="plain danger"
+            className="danger"
             onClick={() =>
               confirm(
                 "Recuse this case? This may permanently restrict access.",
