@@ -16,6 +16,7 @@ import {
   Inbox,
   Clock3,
   CheckCircle2,
+  MessagesSquare,
   MessageSquareLock,
   LockKeyhole,
   BookOpen,
@@ -42,6 +43,7 @@ const groups: Record<string, string[]> = {
     "product",
     "features",
     "whistleblowing",
+    "live-chat",
     "investigations",
     "compliance",
   ],
@@ -58,6 +60,53 @@ const groups: Record<string, string[]> = {
   Regions: ["eu", "uae", "sri-lanka", "singapore"],
   Legal: ["privacy", "terms", "data"],
 };
+const highlights = [
+  ["whistleblowing", MessageSquareLock],
+  ["live-chat", MessagesSquare],
+  ["investigations", BriefcaseBusiness],
+  ["surveys", UsersRound],
+] as const;
+
+function FeatureCards() {
+  return (
+    <div className="columns feature-grid">
+      {highlights.map(([slug, Icon]) => (
+        <a className="card" key={slug} href={here("/" + slug)}>
+          <Icon aria-hidden />
+          <h3>{pages[slug][0]}</h3>
+          <p>{pages[slug][1]}</p>
+          <ArrowRight size={18} aria-hidden />
+        </a>
+      ))}
+    </div>
+  );
+}
+
+function ChatExample() {
+  return (
+    <figure className="case-chat chat-example">
+      <figcaption className="row">
+        <MessagesSquare size={18} aria-hidden />
+        <strong>Example conversation</strong>
+      </figcaption>
+      <div className="chat-log">
+        <article className="chat-bubble">
+          <header>
+            <strong>Case team</strong>
+          </header>
+          Which fire exit was blocked?
+        </article>
+        <article className="chat-bubble outgoing">
+          <header>
+            <strong>Reporter</strong>
+          </header>
+          The east exit, next to the loading bay.
+        </article>
+      </div>
+    </figure>
+  );
+}
+
 export function Market({
   path,
   origins: o,
@@ -148,9 +197,12 @@ export function Market({
                 A safer way to <span>speak up.</span>
               </h1>
               <p>
-                Give employees a confidential way to raise concerns and your
-                <br className="desktop" /> team the tools to manage every case
-                with care.
+                Give employees a confidential way to raise concerns. Your team
+                can manage cases and follow up through{" "}
+                <a className="link" href={here("/live-chat")}>
+                  live chat
+                </a>
+                .
               </p>
               <div className="row center">
                 <a className="btn" href={o.staff + "/register"}>
@@ -167,21 +219,7 @@ export function Market({
           </section>
           <section className="wrap intro">
             <h2>From first report to follow-up</h2>
-            <div className="columns">
-              {[MessageSquareLock, BriefcaseBusiness, UsersRound].map(
-                (Icon, i) => {
-                  const k = ["whistleblowing", "investigations", "surveys"][i];
-                  return (
-                    <a className="card" key={k} href={here("/" + k)}>
-                      <Icon />
-                      <h3>{pages[k][0]}</h3>
-                      <p>{pages[k][1]}</p>
-                      <ArrowRight size={18} />
-                    </a>
-                  );
-                },
-              )}
-            </div>
+            <FeatureCards />
           </section>
         </main>
       ) : (
@@ -194,6 +232,13 @@ export function Market({
             {page?.slice(1).map((x) => (
               <p key={x}>{x}</p>
             ))}
+            {path === "features" && (
+              <section>
+                <h2 className="sr-only">Explore features</h2>
+                <FeatureCards />
+              </section>
+            )}
+            {path === "live-chat" && <ChatExample />}
             {kind ? (
               <Contact kind={kind} />
             ) : subscriptionsEnabled && path === "pricing" ? (

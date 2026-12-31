@@ -284,6 +284,15 @@ try {
     .locator("a")
     .evaluateAll((links) => links.map((l) => l.href)))
     assert.ok(link.startsWith(root + "/"));
+  await page.getByRole("heading", { name: "Live chat", level: 3 }).click();
+  await page.getByRole("heading", { name: "Live chat", level: 1 }).waitFor();
+  assert.equal(page.url(), root + "/website/live-chat");
+  await page.getByText("Example conversation").waitFor();
+  assert.ok(
+    await page.evaluate(
+      () => document.documentElement.scrollWidth <= innerWidth,
+    ),
+  );
   assert.deepEqual(errors, []);
   console.log(
     "Preview UI passed: direct entry, company and operations email prompts, reporting and marketing.",

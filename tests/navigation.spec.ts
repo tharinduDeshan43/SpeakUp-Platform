@@ -38,6 +38,20 @@ test("every marketing content route resolves with its title, sitemap and robots"
     expect(sitemap).toContain("/" + slug + "</loc>");
   }
   await page.goto(market);
+  await page.getByRole("heading", { name: "Live chat", level: 3 }).click();
+  await expect(page).toHaveURL(market + "/live-chat");
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText("Live chat");
+  await expect(page.getByText("Example conversation")).toBeVisible();
+  await expect(page.getByText(/internal notes separate/)).toBeVisible();
+  await click(page, "Product");
+  const product = page.getByRole("navigation");
+  await expect(
+    product.getByRole("link", { name: "Live chat" }),
+  ).toHaveAttribute("href", "/live-chat");
+  await product.getByRole("link", { name: "Features" }).click();
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText("Features");
+  await page.getByRole("heading", { name: "Live chat", level: 3 }).click();
+  await expect(page).toHaveURL(market + "/live-chat");
   await click(page, "Solutions");
   await page.getByRole("navigation").getByText("Employee surveys").click();
   await expect(page.getByRole("heading", { level: 1 })).toHaveText(

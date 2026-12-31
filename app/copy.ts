@@ -20,6 +20,12 @@ export const pages: Record<string, string[]> = {
     "A private channel for serious concerns.",
     "Reporters choose how much identity information to share and keep a reference and key for future conversations.",
   ],
+  "live-chat": [
+    "Live chat",
+    "Reporters can chat with the case team and stay anonymous.",
+    "After submitting a report, use your reference and access key to open your mailbox. Select Live chat to ask a question or reply. New messages appear automatically while the conversation is open.",
+    "Only you and the authorised case team can read this conversation. Reviewers keep their internal notes separate.",
+  ],
   grievances: [
     "Employee grievances",
     "Keep workplace concerns distinct from other reporting categories.",
